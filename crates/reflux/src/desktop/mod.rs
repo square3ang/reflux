@@ -51,9 +51,10 @@ pub struct Prefs {
     pub autostart: bool,
     /// `startMinimized`: a launch at login stays in the tray.
     pub start_minimized: bool,
-    /// `rememberWindowState`, and the size last seen (logical points).
+    /// `rememberWindowState`, and the size/placement last seen.
     pub remember_window: bool,
     pub window: Option<[f32; 2]>,
+    pub placement: Option<window::SavedPlacement>,
     /// `Accessibility:zoomLevel` (0.5..=2).
     pub zoom: f32,
     /// Spellcheck in the composer, its dictionaries (`dictionary-*` package names; empty = the
@@ -136,6 +137,7 @@ impl Default for Prefs {
             start_minimized: false,
             remember_window: true,
             window: None,
+            placement: None,
             zoom: 1.0,
             spellcheck: true,
             spell_auto: true,
@@ -256,9 +258,11 @@ pub struct Desktop {
     notified: VecDeque<Snowflake>,
     /// A launch link waiting for READY.
     pending_link: Option<link::Link>,
-    /// The window's size (root layout), and when it last changed while not yet saved.
+    /// The window's size (root layout) and placement, and when they last changed while not yet saved.
     pub size: [f32; 2],
     size_changed: Option<std::time::Instant>,
+    placement: Option<window::SavedPlacement>,
+    placement_changed: Option<std::time::Instant>,
     title: String,
     pub(crate) update: Option<updater::Available>,
     /// OBS / XSplit is running (`StreamerModeProcessDetection.ts`).

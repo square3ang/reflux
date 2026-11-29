@@ -17,7 +17,7 @@ Rules:
 | Workaround | Why | Where | Remove when |
 |---|---|---|---|
 | Dragging a voice participant onto a channel is the row's own `on_drag`, which asks `Tx::element_at` for the `ch-{id}` row under the pointer | Rune's drops carry only files | `shell/voice_list.rs` (`draggable`) | Rune gains internal drop targets |
-| Advanced hides eight direct controls instead of faking them: video seek thumbnails, smooth scrolling, middle-click autoscroll, stay interactive unfocused, pre-upload attachments, connection volume controls, native title bar and source maps | Rune's wheel/pointer input has no opt-out toggle for smooth-scroll, autoscroll or focus guard; the inline player has no cross-platform frame-at-time snapshot API; uploads only start at send (`Intent::SendMessage`); the per-user volume menu lives in `shell/call.rs` (platform-audio work); Rune always uses the system titlebar; a Rust build has no JS source maps | `settings/advanced.rs` (`UNAVAILABLE`), `shell/chat.rs`, `shell/attachments.rs` | the Rune/platform pieces above exist |
+| Advanced hides seven direct controls instead of faking them: video seek thumbnails, middle-click autoscroll, stay interactive unfocused, pre-upload attachments, connection volume controls, native title bar and source maps | Rune's wheel/pointer input has no opt-out toggle for autoscroll or focus guard; the inline player has no cross-platform frame-at-time snapshot API; uploads only start at send (`Intent::SendMessage`); the per-user volume menu lives in `shell/call.rs` (platform-audio work); Rune always uses the system titlebar; a Rust build has no JS source maps | `settings/advanced.rs` (`UNAVAILABLE`), `shell/chat.rs`, `shell/attachments.rs` | the Rune/platform pieces above exist |
 | Advanced's "Enable text selection" gates message bodies; IDs, keys and logs stay selectable | Reflux's chrome text isn't marked selectable, so the setting changes nothing yet | `shell/markdown.rs`, `shell/chat.rs` | chrome text opts into selection |
 | Sequential file send is shown on and disabled: one message carries every attachment | Reflux has no per-file message sequence to reorder; the pick order is already the send order | `settings/advanced.rs` | file messages are sent one by one |
 | "Pause my screen share preview in the background" and "Hide my stream preview thumbnail" are kept for parity; only the PiP switch is enforced | the preview thumbnail is drawn in `shell/call.rs`, which the platform-audio work owns; the `look` flags are ready for that view | `settings/advanced.rs`, `shell/call.rs` | the platform-audio work reads the two flags |
@@ -26,7 +26,7 @@ Rules:
 | Quick CSS applies only `:root` colour/font variables | Rune has no CSS engine | `settings/look_tabs.rs`, `quick_css.rs` | never (by design) |
 | Spellcheck uses our own Fluxer Hunspell dictionary loader (`spellbook`) instead of OS text services | Fluxer's language settings, CDN dictionaries, auto-detect and mention/emoji/code skipping are Fluxer-specific | `desktop/spell.rs` | — |
 | Inline video/audio and gifv on Windows/Linux don't use Rune's `Player`: our `VideoPlayer` (GStreamer `playbin` on Linux, Media Foundation `IMFSourceReader` on Windows) draws RGBA frames into a `Pixels` with our own control bar | `Player` has no Linux backend; its Windows one plays sound at 1× only (voice messages play at 1.5×/2×) and sends no request headers | `gst.rs`, `mf.rs`, `shell/{clip,gifv}.rs` | `Player` gains a Linux backend, and sound at other rates on Windows |
-| No minimize-to-tray, window size only (no position/maximized) — **WONTFIX** (user decision) | no minimize event; position impossible on Wayland | `desktop/window.rs` | — |
+| No minimize-to-tray — **WONTFIX** (user decision); Wayland saves size only | no minimize event; Wayland hides window positions (`App::on_placement` / `window_placement` handle X11, Windows, macOS) | `desktop/window.rs` | — |
 | Scrollbars keep rune-kit's 2pt edge gap (Fluxer's regular bar: 4 in); track inset is 0 (`track_inset(0.0)`) and the minimum thumb is Fluxer's | `ScrollBarStyle::webkit_parts` moves the gap but also shortens the thumb at both ends | `ui/misc.rs` | a side-only gap knob |
 | Recovery kit "Print" opens the PDF in the system viewer | Rune can't print | `settings/recovery_kit.rs` | a print API |
 | Pinned-messages popout resizes from the left, bottom, and bottom-left edges only | the anchored top/right edges would need re-placement | `shell/pins.rs` | anchored-edge re-placement |
@@ -147,15 +147,14 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/app/voice.rs:1993` 2 s, not Fluxer's 1 s — each refresh re-captures every source's thumbnail.
 - `crates/reflux/src/audio_share/mod.rs:168` first two channels; downmix when a 5.1 user reports a missing centre channel.
 - `crates/reflux/src/desktop/hooks.rs:4` keyboard only; Fluxer's hooks also see mouse buttons, which our push-to-talk
-- `crates/reflux/src/desktop/mod.rs:302` macOS keeps our socket; drop it once a bundle (`CFBundleURLTypes`) hands links to `on_open_url`.
-- `crates/reflux/src/desktop/mod.rs:624` a deadline (`_exit`, skipping the atexit handlers and C++ destructors that hung), not
+- `crates/reflux/src/desktop/mod.rs:306` macOS keeps our socket; drop it once a bundle (`CFBundleURLTypes`) hands links to `on_open_url`.
+- `crates/reflux/src/desktop/mod.rs:628` a deadline (`_exit`, skipping the atexit handlers and C++ destructors that hung), not
 - `crates/reflux/src/desktop/notices.rs:7` no price-announcement / legacy-price nagbars (they need Stripe's billing state).
 - `crates/reflux/src/desktop/shortcuts.rs:394` KDE only (Fluxer leaves the keys to the desktop); other desktops keep theirs
 - `crates/reflux/src/desktop/spell.rs:8` no OS spellchecker engine.
 - `crates/reflux/src/desktop/tts.rs:6` speech goes through the platform's command-line voice (speech-dispatcher's `spd-say`,
-- `crates/reflux/src/desktop/window.rs:4` only the size is remembered. Rune reports no window position or maximized state
-- `crates/reflux/src/desktop/window.rs:6` no minimize-to-tray; Rune sends no minimize event to hide on.
-- `crates/reflux/src/desktop/window.rs:90` the caption buttons are Rune's (46pt, Windows' own glyphs) rather than Fluxer's
+- `crates/reflux/src/desktop/window.rs:4` no minimize-to-tray; Rune sends no minimize event to hide on.
+- `crates/reflux/src/desktop/window.rs:88` the caption buttons are Rune's (46pt, Windows' own glyphs) rather than Fluxer's
 - `crates/reflux/src/gst.rs:449` Fluxer's virtmic links new streams as PipeWire announces them; this rescans
 - `crates/reflux/src/i18n.rs:5` UI literals go through `t` where they're drawn (option tables via `RadioGroup`, `Select`,
 - `crates/reflux/src/mf.rs:100` rodio's speed shifts the pitch (no `preservesPitch` like playbin's scaletempo);
@@ -167,7 +166,7 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/settings/advanced.rs:363` only default and custom emoji are in the composer's `:` autocomplete; the
 - `crates/reflux/src/settings/advanced.rs:621` Fluxer's "No hardware encoder was found" description needs webrtc-sys's factory
 - `crates/reflux/src/settings/crop.rs:6` animated WebP crops to its first frame (no WebP animation encoder in `image`).
-- `crates/reflux/src/settings/look_tabs.rs:747` sizes, spacing and other non-colour, non-font variables can't be overridden
+- `crates/reflux/src/settings/look_tabs.rs:748` sizes, spacing and other non-colour, non-font variables can't be overridden
 - `crates/reflux/src/settings/mod.rs:713` the list appears at once; Fluxer unfolds it over 0.25 s (a grid-rows transition).
 - `crates/reflux/src/settings/premium.rs:4` no in-app Plutonium page, checkout, plan changes or gift code redeem form (the web
 - `crates/reflux/src/settings/recovery_kit.rs:6` Print opens the PDF in the system viewer (Rune can't print).
@@ -194,7 +193,6 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/shell/devtools.rs:942` no pending label ("Forgetting authorized IPs...") and failures are toasts, not error modals; track the request if staff need them.
 - `crates/reflux/src/shell/embeds.rs:191` play opens the video in the browser; Fluxer swaps in the YouTube iframe.
 - `crates/reflux/src/shell/markdown.rs:62` Reflux's chrome text isn't selectable, so the setting changes nothing yet.
-- `crates/reflux/src/shell/mod.rs:564` Rune hovers an element by its own rect, not its children's (DOM keeps the row
 - `crates/reflux/src/shell/pins.rs:5` only the left, bottom, and bottom-left edges resize (the ones facing away from the
 - `crates/reflux/src/shell/search.rs:80` the key and value halves round all four corners and the padding doesn't widen the
 - `crates/reflux/src/shell/sidebar.rs:75` the `banner` variant's drop shadow isn't drawn.

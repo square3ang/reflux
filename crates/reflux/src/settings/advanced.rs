@@ -55,7 +55,6 @@ const MISSING: &[&str] = &["advanced-minimize-to-tray"];
 /// Direct controls the desktop build can't honour; [docs/WORKAROUNDS.md] explains each.
 const UNAVAILABLE: &[&str] = &[
     "accessibility-video-seek-thumbnails", // no frame-at-time snapshot API in the players
-    "accessibility-smooth-scrolling", // Rune's wheel scroll is immediate
     "accessibility-middle-click-autoscroll", // no browser autoscroll
     "accessibility-stay-interactive-unfocused", // the OS gives clicks to the focused window
     "chat-settings-preupload-attachments", // uploads start when the message is sent
@@ -217,6 +216,7 @@ fn control<S: 'static>(id: &str, store: &Store, st: &ShellState, p: &Palette, ac
         // Rune always renders on the GPU (wgpu); there's no software path to fall back to.
         "advanced-hardware-acceleration" => Switch::<S>::new(true).disabled(true).el(p),
         "accessibility-text-selection" => look_switch(st, p, acc, None, false, |p| p.look.text_selection, |p, v| p.look.text_selection = v),
+        "accessibility-smooth-scrolling" => look_switch(st, p, acc, None, false, |p| p.look.smooth_scrolling, |p, v| p.look.smooth_scrolling = v),
         "appearance-show-neko" => look_switch(st, p, acc, None, false, |p| p.look.show_neko, |p, v| p.look.show_neko = v),
         "appearance-keep-neko-still" => look_switch(st, p, acc, None, !st.prefs.look.show_neko, |p| p.look.keep_neko_still, |p, v| p.look.keep_neko_still = v),
         "appearance-hide-keyboard-hints" => look_switch(st, p, acc, None, false, |p| !p.look.hide_keyboard_hints, |p, v| p.look.hide_keyboard_hints = !v),

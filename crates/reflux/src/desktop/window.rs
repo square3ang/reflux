@@ -1,8 +1,6 @@
 //! The main window: its title with the unread badge (`useFluxerDocumentTitle.ts`), the
-//! remembered size (`Window.ts` `window-state.json`) and the app zoom
+//! remembered placement (`Window.ts` `window-state.json`) and the app zoom
 //! (`Accessibility.zoomLevel`, Ctrl+= / Ctrl+- / Ctrl+0).
-// shortcut: only the size is remembered. Rune reports no window position or maximized state
-// (and Wayland can't place windows), so those aren't restored.
 // shortcut: no minimize-to-tray; Rune sends no minimize event to hide on.
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -120,7 +118,64 @@ pub fn root(cx: &mut rune::Cx<State>, content: El) -> El {
     el().w_full().h_full().dir(dir).on_layout(|s: &mut State, r| s.desktop.size = [r[2] * zoom(), r[3] * zoom()]).child(content)
 }
 
-/// The initial window size: the remembered one in a windowed run.
+/// Persisted mirror of [`rune::WindowPlacement`] (which does not derive `Serialize`/`Deserialize`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SavedPlacement {
+    pub position: (i32, i32),
+    pub content_position: (i32, i32),
+    pub content_size: (u32, u32),
+    pub scale: f64,
+    pub maximized: bool,
+    pub minimized: bool,
+    pub full_screen: bool,
+    pub restore: Option<((i32, i32), (u32, u32))>,
+    pub display: Option<((i32, i32), (u32, u32))>,
+}
+
+impl SavedPlacement {
+    /// Normalizes scale and ensures the restored content size meets the minimum window size.
+    pub fn is_valid(&self) -> bool {
+        let scale = if self.scale.is_finite() && self.scale > 0.0 { self.scale } else { 1.0 };
+        let (w, h) = self.restore.map(|(_, s)| s).unwrap_or(self.content_size);
+        (w as f64 / scale) >= 420.0 && (h as f64 / scale) >= 400.0
+    }
+}
+
+impl From<rune::WindowPlacement> for SavedPlacement {
+    fn from(p: rune::WindowPlacement) -> Self {
+        Self {
+            position: p.position,
+            content_position: p.content_position,
+            content_size: p.content_size,
+            scale: if p.scale.is_finite() && p.scale > 0.0 { p.scale } else { 1.0 },
+            maximized: p.maximized,
+            minimized: false,
+            full_screen: p.full_screen,
+            restore: p.restore,
+            display: p.display,
+        }
+    }
+}
+
+impl From<SavedPlacement> for rune::WindowPlacement {
+    fn from(p: SavedPlacement) -> Self {
+        Self {
+            position: p.position,
+            content_position: p.content_position,
+            content_size: p.content_size,
+            scale: if p.scale.is_finite() && p.scale > 0.0 { p.scale } else { 1.0 },
+            maximized: p.maximized,
+            minimized: false,
+            full_screen: p.full_screen,
+            restore: p.restore,
+            display: p.display,
+        }
+    }
+}
+
+/// The initial window size: the remembered one in a windowed run (used on Wayland where
+/// `on_placement` is not emitted, and as fallback before `placement` is recorded).
 pub fn initial_size(p: &super::Prefs, default: (f32, f32)) -> (f32, f32) {
     match p.window.filter(|_| p.remember_window && !rune::is_headless()) {
         Some([w, h]) if w >= 420.0 && h >= 400.0 => (w, h),
@@ -128,29 +183,66 @@ pub fn initial_size(p: &super::Prefs, default: (f32, f32)) -> (f32, f32) {
     }
 }
 
-/// Saves a changed size once it has held still for a second (a drag resizes every frame).
+/// `App::on_placement`: debounces saving position, size, and maximized/full-screen state.
+pub fn on_placement(s: &mut State, p: rune::WindowPlacement, tx: &mut rune::Tx) -> bool {
+    if !s.app.saved.desktop.remember_window || rune::is_headless() {
+        return false;
+    }
+    let saved = SavedPlacement::from(p);
+    if !saved.is_valid() || (s.app.saved.desktop.placement == Some(saved) && s.desktop.placement.is_none()) {
+        return false;
+    }
+    s.desktop.placement = Some(saved);
+    s.desktop.placement_changed = Some(Instant::now());
+    tx.wake_after(Duration::from_secs(1));
+    false
+}
+
+/// Saves a changed size or placement once it has held still for a second (a drag resizes every frame).
 pub fn tick(s: &mut State, tx: &mut rune::Tx) {
     let p = &s.app.saved.desktop;
-    if !p.remember_window || rune::is_headless() || s.desktop.size[0] <= 0.0 || p.window == Some(s.desktop.size) {
+    if !p.remember_window || rune::is_headless() {
         s.desktop.size_changed = None;
+        s.desktop.placement_changed = None;
         return;
     }
-    let since = *s.desktop.size_changed.get_or_insert_with(Instant::now);
-    if since.elapsed() >= Duration::from_secs(1) {
+    let size_dirty = s.desktop.size[0] > 0.0 && p.window != Some(s.desktop.size);
+    if !size_dirty {
+        s.desktop.size_changed = None;
+    }
+    let placement_dirty = s.desktop.placement.is_some_and(|pl| p.placement != Some(pl));
+    if !placement_dirty {
+        s.desktop.placement_changed = None;
+    }
+    let size_due = size_dirty && s.desktop.size_changed.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(1);
+    let placement_due = placement_dirty && s.desktop.placement_changed.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(1);
+    if size_due || placement_due {
         save_size(s);
-    } else {
+    } else if size_dirty || placement_dirty {
         tx.wake_after(Duration::from_secs(1));
     }
 }
 
 pub fn save_size(s: &mut State) {
     let size = s.desktop.size;
+    let placement = s.desktop.placement.take();
     let p = &mut s.app.saved.desktop;
-    if p.remember_window && size[0] > 0.0 && p.window != Some(size) && !rune::is_headless() {
-        p.window = Some(size);
-        crate::session::save(&s.app.saved);
+    let mut dirty = false;
+    if p.remember_window && !rune::is_headless() {
+        if size[0] > 0.0 && p.window != Some(size) {
+            p.window = Some(size);
+            dirty = true;
+        }
+        if let Some(pl) = placement.filter(|pl| p.placement != Some(*pl)) {
+            p.placement = Some(pl);
+            dirty = true;
+        }
+        if dirty {
+            crate::session::save(&s.app.saved);
+        }
     }
     s.desktop.size_changed = None;
+    s.desktop.placement_changed = None;
 }
 
 /// `useFluxerDocumentTitle`: "(3) Fluxer | #general | Guild", "• Fluxer" while only unread.
@@ -197,5 +289,39 @@ mod tests {
         let sh = ShellState::default();
         assert_eq!(title(&store, &sh, 3, true), "(3) Fluxer | My friends");
         assert_eq!(title(&store, &sh, 0, true), "• Fluxer | My friends");
+    }
+
+    #[test]
+    fn saved_placement_roundtrip_and_validation() {
+        let rune_pl = rune::WindowPlacement {
+            position: (-500, 120),
+            content_position: (-500, 152),
+            content_size: (1280, 800),
+            scale: 2.0,
+            maximized: true,
+            minimized: true,
+            full_screen: false,
+            restore: Some(((100, 100), (1000, 900))),
+            display: Some(((0, 0), (2560, 1440))),
+        };
+        let saved = SavedPlacement::from(rune_pl);
+        assert!(!saved.minimized);
+        assert!(saved.maximized);
+        assert!(saved.is_valid());
+
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: SavedPlacement = serde_json::from_str(&json).unwrap();
+        assert_eq!(saved, back);
+
+        let restored: rune::WindowPlacement = back.into();
+        assert_eq!(restored.position, (-500, 120));
+        assert_eq!(restored.restore, Some(((100, 100), (1000, 900))));
+        assert!(restored.maximized);
+        assert!(!restored.minimized);
+
+        let too_small = SavedPlacement { content_size: (200, 200), scale: 1.0, ..Default::default() };
+        assert!(!too_small.is_valid());
+        let scaled_too_small = SavedPlacement { content_size: (600, 600), scale: 2.0, ..Default::default() };
+        assert!(!scaled_too_small.is_valid());
     }
 }

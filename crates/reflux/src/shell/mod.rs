@@ -297,8 +297,6 @@ pub struct ShellState {
     pub popups: Popups,
     /// The message under the pointer; read [`ShellState::hovered_msg`].
     pub hover_msg: Option<Snowflake>,
-    /// The message whose action bar the pointer is on.
-    pub bar_msg: Option<Snowflake>,
     /// The channel row under the pointer (its `hoverAffordance` icons show).
     pub hover_channel: Option<Snowflake>,
     /// `StreamWatchHoverPopout`: the key of the LIVE participant row under the pointer, and of
@@ -469,7 +467,6 @@ impl Default for ShellState {
             birthday: Default::default(),
             popups: Popups::default(),
             hover_msg: None,
-            bar_msg: None,
             hover_channel: None,
             stream_card: (None, None),
             voice_expanded: HashSet::new(),
@@ -559,12 +556,8 @@ fn pops<S: 'static>(acc: ShellAccess<S>) -> impl PopupAccess<S> {
 }
 
 impl ShellState {
-    /// The message hovered as Fluxer's `:hover` has it: the action bar sits above its message's
-    /// rect, over the row before, so while the pointer is on it, its message is the hovered one.
-    // shortcut: Rune hovers an element by its own rect, not its children's (DOM keeps the row
-    // hovered through the bar), and by every rect under the pointer, not the topmost.
     pub fn hovered_msg(&self) -> Option<Snowflake> {
-        self.bar_msg.or(self.hover_msg)
+        self.hover_msg
     }
 
     /// `getDefaultAvatarURL`: picked by user ID % 6, from the neutral set on branded self-hosted instances.

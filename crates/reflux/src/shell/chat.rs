@@ -535,10 +535,7 @@ pub(super) fn messages<S: 'static>(store: &Store, st: &ShellState, c: &Channel, 
                 let mut body = message(store, st, m, head, &md.body(format!("m{}", m.id), Some((m.id, &copy))), p, acc);
                 if !is_pending(m) {
                     let id = m.id;
-                    // Leaving has a short grace: the action bar sits above the message's rect,
-                    // so the pointer crosses a gap on its way there.
                     body = body
-                        .hover_delays(std::time::Duration::ZERO, std::time::Duration::from_millis(140))
                         .on_hover_change(move |s: &mut S, inside, _| {
                             let st = acc(s);
                             if inside {
@@ -573,14 +570,7 @@ pub(super) fn messages<S: 'static>(store: &Store, st: &ShellState, c: &Channel, 
                     let editing = st.editing.as_ref().is_some_and(|e| e.0 == id);
                     if !editing && (st.hovered_msg() == Some(id) || active == Some(id)) {
                         let perms = Perms { thread_from: perms.thread_from.filter(|_| store.thread(id).is_none()), ..perms };
-                        body = body.child(action_bar(m, c, perms, st, p, acc, layer).on_hover_change(move |s: &mut S, inside, _| {
-                            let st = acc(s);
-                            if inside {
-                                st.bar_msg = Some(id);
-                            } else if st.bar_msg == Some(id) {
-                                st.bar_msg = None;
-                            }
-                        }));
+                        body = body.child(action_bar(m, c, perms, st, p, acc, layer));
                     }
                 } else if st.failed.contains_key(&m.id) {
                     let id = m.id;
@@ -807,6 +797,7 @@ fn action_bar<S: 'static>(m: &Message, c: &Channel, perms: Perms, st: &ShellStat
         .center_y()
         .radius(8.0)
         .fill(p.form_surface_background)
+        .on_hover(|_: &mut S| {})
         .border(1.0, over(p.background_modifier_accent, p.form_surface_background))
         .box_shadow(Shadow { x: 0.0, y: 6.0, blur: 14.0, spread: 0.0, color: rune::Color { a: 0.18, ..Color::BLACK }, inset: false });
     let (show, more_only, quick, expand) = crate::look::with(|l| (l.action_bar, l.action_bar_more_only, l.action_bar_quick_reactions, l.action_bar_shift_expand));

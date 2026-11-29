@@ -52,6 +52,8 @@ pub struct Prefs {
     /// `syncReducedMotionWithSystem`, else `reducedMotionOverride`.
     pub sync_motion: bool,
     pub reduce_motion: bool,
+    /// `Accessibility.smoothScrolling`: ease mouse-wheel notches (`App::wheel_glide`, applied at startup).
+    pub smooth_scrolling: bool,
     /// The message action bar (`showMessageActionBar`, `…OnlyMoreButton`, `…QuickReactions`,
     /// `…ShiftExpand`), `messageDoubleClickActions`, and `AdvancedSettings.hideBlockedMessages`.
     pub action_bar: bool,
@@ -188,6 +190,7 @@ impl Default for Prefs {
             skip_p2p_join: false,
             sync_motion: true,
             reduce_motion: false,
+            smooth_scrolling: true,
             action_bar: true,
             action_bar_more_only: false,
             action_bar_quick_reactions: true,

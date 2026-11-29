@@ -203,8 +203,19 @@ fn main() {
         s.desktop.focused = focused;
         s.app.shell.desktop.unfocused = !focused;
     })
-    .on_window(desktop::window::on_window);
-    let mut app = desktop::menu::install(app);
+    .on_window(desktop::window::on_window)
+    .on_placement(desktop::window::on_placement)
+    .wheel_glide(prefs.look.smooth_scrolling);
+    let mut app = if prefs.remember_window && !rune::is_headless() {
+        if let Some(pl) = prefs.placement.filter(|p| p.is_valid()) {
+            app.window_placement(pl.into())
+        } else {
+            app
+        }
+    } else {
+        app
+    };
+    app = desktop::menu::install(app);
     quick_css::register(&mut app);
     if desktop::autostart::start_hidden(&prefs) && !rune::is_headless() {
         app = app.windowless();

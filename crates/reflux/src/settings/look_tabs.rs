@@ -343,6 +343,7 @@ pub fn accessibility<S: 'static>(store: &Store, st: &ShellState, p: &Palette, ac
             |l| if l.sync_motion { crate::look::reduced_motion() } else { l.reduce_motion },
             |l, v| l.reduce_motion = v,
         ))
+        .child(switch(st, p, acc, t("Smooth scrolling"), Some(t("Control native smooth wheel and keyboard scrolling in the desktop app")), |l| l.smooth_scrolling, |l, v| l.smooth_scrolling = v))
         .child(muted(t("Animated emojis, GIFs and stickers stay under your control in the Animation tab."), p));
 
     col()
