@@ -21,9 +21,26 @@ pub const ZOOM_MAX: f32 = 2.0;
 static ZOOM: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0
 /// The main window's native id (X11 XID / HWND), as screen capture lists it.
 static OWN: AtomicU64 = AtomicU64::new(0);
+static HANDLE: std::sync::Mutex<Option<rune::WindowHandle>> = std::sync::Mutex::new(None);
+
+/// Cloned handle of the main Rune window, if created.
+#[cfg_attr(not(feature = "webview"), allow(dead_code))]
+pub fn handle() -> Option<rune::WindowHandle> {
+    HANDLE.lock().ok().and_then(|g| g.clone())
+}
+
+/// Clears the stored window handle when the native display closes.
+pub fn clear_handle() {
+    if let Ok(mut g) = HANDLE.lock() {
+        *g = None;
+    }
+}
 
 /// `App::on_window`: remember the native window (`getMediaSourceId`) and give it the badge.
 pub fn on_window(w: &rune::WindowHandle) {
+    if let Ok(mut g) = HANDLE.lock() {
+        *g = Some(w.clone());
+    }
     use rune::raw_window_handle::RawWindowHandle;
     let id = w.with_raw_handle(|h| match h.as_raw() {
         // `c_ulong`: u64 here, u32 on 32-bit targets.

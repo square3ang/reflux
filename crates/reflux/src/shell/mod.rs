@@ -42,6 +42,7 @@ pub mod search;
 pub mod search_providers;
 pub mod skeleton;
 pub mod skeleton_memory;
+pub mod webview;
 mod search_query;
 mod sidebar;
 mod voice_list;
@@ -573,6 +574,9 @@ impl ShellState {
     }
 
     pub fn select_guild(&mut self, guild: Option<Snowflake>, channel: Option<Snowflake>) {
+        if self.guild != guild || channel.is_none() {
+            webview::close();
+        }
         self.nav.favorites = false;
         self.guild = guild;
         self.social.discovery = false;
@@ -615,6 +619,7 @@ impl ShellState {
 
     pub fn select_channel(&mut self, channel: Snowflake) {
         if self.channel != Some(channel) {
+            webview::close();
             self.composer = TextEdit::new("");
             (self.reply, self.editing, self.sticky_unread, self.hold_ack, self.highlight) = (None, None, None, None, None);
             self.uploads.clear();
@@ -727,6 +732,7 @@ fn media_poll(store: &Store, st: &mut ShellState, tx: &mut rune::Tx) -> bool {
     let mut changed = invite_embed::request(store, st);
     changed |= clip::poll(st, tx);
     changed |= gifv::poll(st, tx);
+    changed |= webview::poll(st, tx);
     changed |= voice_message::poll_volume(st);
     changed |= crate::settings::theme_folder::poll(st, tx);
     // Saved media, once a session, so message media know which are saved (`FavoriteMemes`).

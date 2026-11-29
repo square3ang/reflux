@@ -703,7 +703,19 @@ pub(super) fn messages<S: 'static>(store: &Store, st: &ShellState, c: &Channel, 
     // an empty list).
     let viewport = if list_fits && !newer { viewport.justify_end() } else { viewport };
     let viewport = viewport;
-    let mut area = col().w_full().grow(1.0).min_h(0.0).child(scroller(viewport, true, p));
+    if !pane {
+        super::webview::mark_chat_rendered();
+    }
+    let list_scroller = scroller(viewport, true, p);
+    let list_scroller = if !pane {
+        list_scroller.on_layout_any(|r, tx| {
+            super::webview::set_viewport(r);
+            tx.live_only();
+        })
+    } else {
+        list_scroller
+    };
+    let mut area = col().w_full().grow(1.0).min_h(0.0).child(list_scroller);
     if newer || rows_below > PRESENT_ROWS {
         area = area.child(present_bar(cid, pre, p, acc));
     }

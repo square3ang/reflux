@@ -203,7 +203,8 @@ fn main() {
         s.desktop.focused = focused;
         s.app.shell.desktop.unfocused = !focused;
     })
-    .on_window(desktop::window::on_window);
+    .on_window(desktop::window::on_window)
+    .on_display_close(shell::webview::teardown);
     let mut app = desktop::menu::install(app);
     quick_css::register(&mut app);
     if desktop::autostart::start_hidden(&prefs) && !rune::is_headless() {

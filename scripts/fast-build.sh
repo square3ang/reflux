@@ -7,5 +7,5 @@
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 start=$(date +%s)
-cargo build -p reflux --no-default-features --features gst "$@"
+cargo build -p reflux --no-default-features --features gst,webview "$@"
 echo "fast build: $(($(date +%s) - start))s (no libwebrtc; voice calls, screen share and camera are disabled)"
