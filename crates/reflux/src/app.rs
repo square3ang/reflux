@@ -611,6 +611,7 @@ pub fn stop_for_crash(s: &mut State) {
 /// Drops the foreground connection and everything loaded for it. Background accounts keep
 /// running: switching accounts is [`accounts::demote`]/[`accounts::promote`].
 fn reset_view(s: &mut State) {
+    crate::shell::webview::close();
     voice::leave(s, true);
     if let Some(h) = s.app.voice.rollout.take() {
         h.abort();

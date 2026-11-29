@@ -44,6 +44,8 @@ whatlang = "0.18"
 jiff = "0.2"
 regex = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Native child / popout WebView for YouTube and iframe embeds (`webview` feature).
+wry = { version = "0.58", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14", default-features = false, features = ["async-io", "global_shortcuts", "background"] }
@@ -62,6 +64,8 @@ gstreamer-app = { version = "0.24", optional = true }
 gstreamer-video = { version = "0.24", optional = true }
 # Whether GIO can do TLS (libsoup's https), so playback picks souphttpsrc over curlhttpsrc.
 gio-sys = { version = "0.21", optional = true }
+# GTK3 for initializing and pumping the WebKitGTK event loop alongside Rune on Linux.
+gtk = { version = "0.19", optional = true }
 
 [target."cfg(not(windows))".dependencies]
 # Desktop notifications: org.freedesktop.Notifications on Linux, NSUserNotification on macOS.
@@ -105,10 +109,11 @@ dispatch2 = { version = "0.3", default-features = false, features = ["std", "obj
 # and attachments fall back to "Open in browser" and the camera is unavailable.
 # `voice` builds WebRTC (LiveKit + libwebrtc, the slowest dependency); without it `voice-webrtc`
 # is off and calls / screen share / camera are unavailable — `scripts/fast-build.sh` for UI work.
-default = ["gst", "voice"]
+default = ["gst", "voice", "webview"]
 gst = ["dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:gio-sys"]
 voice = ["voice-webrtc"]
 voice-webrtc = ["reflux-voice/webrtc"]
+webview = ["dep:wry", "dep:gtk"]
 
 [build-dependencies]
 embed-resource = "3.0.12"

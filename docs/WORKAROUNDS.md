@@ -81,7 +81,6 @@ Rules:
 |---|---|---|---|
 | REST base from `api_transport`, then `api_public`… instead of `web.fluxer.app/api` | the web origin returns 403 `INVALID_API_ORIGIN` to other clients | `reflux-net/src/rest.rs` | — |
 | Media proxy bodies are capped (images 64 MiB, text 4 MiB, downloads 512 MiB) | remote input; don't buffer unbounded responses | `media.rs` `get_capped` | — |
-| YouTube embeds open the browser | the embed carries only an iframe URL, no stream | `shell/embeds.rs` | (optional) a stream resolver like `yt-dlp` |
 | P2P rollout polls every `poll_interval_seconds` (×4 while hidden) without ETag / 304 | the REST client has no conditional requests | `app/voice.rs` | `If-None-Match` |
 
 | No price-announcement / legacy-price nagbars | they need the account's Stripe billing state, which the client API doesn't return | `desktop/notices.rs` | the API returns it |
@@ -154,7 +153,7 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/desktop/spell.rs:8` no OS spellchecker engine.
 - `crates/reflux/src/desktop/tts.rs:6` speech goes through the platform's command-line voice (speech-dispatcher's `spd-say`,
 - `crates/reflux/src/desktop/window.rs:4` no minimize-to-tray; Rune sends no minimize event to hide on.
-- `crates/reflux/src/desktop/window.rs:88` the caption buttons are Rune's (46pt, Windows' own glyphs) rather than Fluxer's
+- `crates/reflux/src/desktop/window.rs:105` the caption buttons are Rune's (46pt, Windows' own glyphs) rather than Fluxer's
 - `crates/reflux/src/gst.rs:449` Fluxer's virtmic links new streams as PipeWire announces them; this rescans
 - `crates/reflux/src/i18n.rs:5` UI literals go through `t` where they're drawn (option tables via `RadioGroup`, `Select`,
 - `crates/reflux/src/mf.rs:100` rodio's speed shifts the pitch (no `preservesPitch` like playbin's scaletempo);
@@ -191,7 +190,6 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/shell/compact.rs:5` the text wraps under its own start, not 32px under the name
 - `crates/reflux/src/shell/devtools.rs:634` a failure is a toast, not Fluxer's "Failed to update premium perk state." modal; add the modal if staff want it.
 - `crates/reflux/src/shell/devtools.rs:942` no pending label ("Forgetting authorized IPs...") and failures are toasts, not error modals; track the request if staff need them.
-- `crates/reflux/src/shell/embeds.rs:191` play opens the video in the browser; Fluxer swaps in the YouTube iframe.
 - `crates/reflux/src/shell/markdown.rs:62` Reflux's chrome text isn't selectable, so the setting changes nothing yet.
 - `crates/reflux/src/shell/pins.rs:5` only the left, bottom, and bottom-left edges resize (the ones facing away from the
 - `crates/reflux/src/shell/search.rs:80` the key and value halves round all four corners and the padding doesn't widen the

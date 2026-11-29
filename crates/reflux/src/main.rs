@@ -205,7 +205,8 @@ fn main() {
     })
     .on_window(desktop::window::on_window)
     .on_placement(desktop::window::on_placement)
-    .wheel_glide(prefs.look.smooth_scrolling);
+    .wheel_glide(prefs.look.smooth_scrolling)
+    .on_display_close(shell::webview::teardown);
     let mut app = if prefs.remember_window && !rune::is_headless() {
         if let Some(pl) = prefs.placement.filter(|p| p.is_valid()) {
             app.window_placement(pl.into())

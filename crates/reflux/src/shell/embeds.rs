@@ -51,6 +51,18 @@ fn normalized(url: Option<&str>) -> Option<String> {
 
 fn is_youtube(e: &Embed) -> bool {
     e.provider.as_ref().and_then(|p| p.url.as_deref()).and_then(super::links::host).as_deref() == Some("www.youtube.com")
+        || e.url.as_deref().and_then(super::webview::youtube_id).is_some()
+        || e.video.as_ref().and_then(|v| super::webview::youtube_id(&v.url)).is_some()
+}
+
+/// `e.video` for an iframe/WebView embed: either a YouTube embed or a non-proxied `https://`
+/// video embed with explicit dimensions (Vimeo, Twitch, Spotify, SoundCloud, etc.).
+fn iframe_video(e: &Embed) -> Option<&EmbedMedia> {
+    let v = e.video.as_ref().filter(|v| v.width.is_some() && v.height.is_some())?;
+    if is_youtube(e) {
+        return super::webview::resolve_embed_url(&v.url, e.url.as_deref()).map(|_| v);
+    }
+    (v.proxy_url.is_none() && super::webview::is_allowed_url(&v.url)).then_some(v)
 }
 
 fn animated(m: &EmbedMedia) -> bool {
@@ -124,8 +136,10 @@ pub fn embeds<S: 'static>(store: &Store, st: &ShellState, m: &Message, p: &Palet
             let thumb = blocked(&e.thumbnail, level);
             let el = if let (Some(a), "audio") = (e.audio.as_ref().filter(|a| a.proxy_url.is_some()), e.kind.as_str()) {
                 Some(audio(st, &key, a, e.title.as_deref(), p, acc))
+            } else if let (Some(v), "video") = (iframe_video(e).filter(|v| !(flagged(v) && level == 2)), e.kind.as_str()) {
+                Some(iframe_player(st, &key, e, v, p, acc))
             } else if let (Some(v), "video") = (blocked(&e.video, level), e.kind.as_str()) {
-                Some(if is_youtube(e) { youtube(st, e, v, p, acc) } else { video(store, st, m, &key, v, thumb, p, acc) })
+                Some(video(store, st, m, &key, v, thumb, p, acc))
             } else if let (Some(t), "gifv") = (thumb, e.kind.as_str()) {
                 // The muted looping video over the still while GIFs autoplay (or it's hovered).
                 // Windows has no player (see `gifv`), so the still stays.
@@ -187,14 +201,119 @@ fn audio<S: 'static>(st: &ShellState, key: &str, a: &EmbedMedia, title: Option<&
     attachments::audio_player(st, key, &fake, p, acc)
 }
 
-/// `EmbedYouTube` before it's played: the poster with a frosted play / open pair.
-// shortcut: play opens the video in the browser; Fluxer swaps in the YouTube iframe.
-fn youtube<S: 'static>(st: &ShellState, e: &Embed, v: &EmbedMedia, p: &Palette, acc: ShellAccess<S>) -> El {
+/// `EmbedYouTube` / generic iframe embed: poster with Play / Open before playing,
+/// or an inline WebView with a header bar (or a compact Wayland pop-out card) while playing.
+fn iframe_player<S: 'static>(st: &ShellState, key: &str, e: &Embed, v: &EmbedMedia, p: &Palette, acc: ShellAccess<S>) -> El {
     let (vw, vh) = (v.width.unwrap_or(400), v.height.unwrap_or(400));
     let (w, h) = super::chat::fit(vw, vh, (EMBED_W, if vh > vw { EMBED_TALL_H } else { EMBED_H }));
+    let open_url = e.url.as_deref().filter(|u| super::webview::is_allowed_url(u)).unwrap_or(&v.url).to_owned();
+    let embed_url = super::webview::resolve_embed_url(&v.url, e.url.as_deref())
+        .map(|(u, _)| u)
+        .unwrap_or_else(|| open_url.clone());
+    let title = e.title.clone().or_else(|| e.provider.as_ref().map(|pr| pr.name.clone()));
+
+    if super::webview::is_active(key) {
+        super::webview::mark_seen(key);
+        let small_btn = |glyph: &'static rune::Icon, label: &str| {
+            row()
+                .size(24.0, 24.0)
+                .center()
+                .radius(6.0)
+                .hover(p.background_modifier_hover)
+                .cursor(rune::Cursor::Pointer)
+                .role("button")
+                .label(label.to_owned())
+                .child(icon(glyph, 14.0).color(p.text_secondary))
+        };
+        if super::webview::is_popout(key) {
+            let open_u = open_url.clone();
+            return col()
+                .w(w)
+                .padding(12.0)
+                .gap(8.0)
+                .radius(8.0)
+                .fill(p.background_secondary)
+                .border(1.0, p.background_modifier_accent)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(icon(&icons::APP_WINDOW_FILL, 18.0).color(p.brand_primary))
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .child(text(t("Playing in player window")).font(font(13.0, 600.0)).color(p.text_primary).truncate())
+                                .children(title.map(|tl| text(tl).font(font(12.0, 400.0)).color(p.text_tertiary).truncate())),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(8.0)
+                        .child(
+                            row()
+                                .px(10.0)
+                                .h(28.0)
+                                .center()
+                                .radius(6.0)
+                                .fill(p.brand_primary)
+                                .cursor(rune::Cursor::Pointer)
+                                .role("button")
+                                .label(t("Focus").to_owned())
+                                .child(text(t("Focus")).font(font(12.0, 600.0)).color(Color::WHITE))
+                                .on_press(|_: &mut S| super::webview::focus()),
+                        )
+                        .child(
+                            row()
+                                .px(10.0)
+                                .h(28.0)
+                                .center()
+                                .radius(6.0)
+                                .fill(p.background_modifier_accent)
+                                .hover(p.background_modifier_hover)
+                                .cursor(rune::Cursor::Pointer)
+                                .role("button")
+                                .label(t("Open in new tab").to_owned())
+                                .child(text(t("Open in new tab")).font(font(12.0, 500.0)).color(p.text_primary))
+                                .on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)),
+                        )
+                        .child(
+                            row()
+                                .px(10.0)
+                                .h(28.0)
+                                .center()
+                                .radius(6.0)
+                                .fill(p.background_modifier_accent)
+                                .hover(p.background_modifier_hover)
+                                .cursor(rune::Cursor::Pointer)
+                                .role("button")
+                                .label(t("Close").to_owned())
+                                .child(text(t("Close")).font(font(12.0, 500.0)).color(p.text_primary))
+                                .on_press(|_: &mut S| super::webview::close()),
+                        ),
+                );
+        }
+        let k = key.to_owned();
+        let open_u = open_url.clone();
+        let header = row()
+            .w(w)
+            .h(28.0)
+            .px(8.0)
+            .gap(4.0)
+            .center_y()
+            .fill(p.background_tertiary)
+            .child(text(title.unwrap_or_else(|| t("Video").to_owned())).font(font(12.0, 500.0)).color(p.text_secondary).truncate().grow(1.0).min_w(0.0))
+            .child(small_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)))
+            .child(small_btn(&icons::X_BOLD, t("Close")).on_press(|_: &mut S| super::webview::close()));
+        let surface = el().size(w, h).fill(Color::BLACK).on_layout_any(move |r, tx| {
+            super::webview::update_bounds(&k, r, tx);
+            tx.live_only();
+        });
+        return col().w(w).radius(4.0).clip_rounded(4.0).child(header).child(surface);
+    }
+
     let poster = e.thumbnail.as_ref().and_then(|t| t.proxy_url.as_deref()).map_or(Load::Failed, |u| st.media.get(&crate::media::fit_url(u, w, st.media.scale())));
-    let url = e.url.clone().unwrap_or_default();
-    let button = |glyph: &'static rune::Icon, label: &str, url: String| {
+    let icon_btn = |glyph: &'static rune::Icon, label: &str| {
         row()
             .size(32.0, 32.0)
             .center()
@@ -204,8 +323,15 @@ fn youtube<S: 'static>(st: &ShellState, e: &Embed, v: &EmbedMedia, p: &Palette, 
             .role("button")
             .label(label.to_owned())
             .child(icon(glyph, 18.0).color(rgba(255, 255, 255, 0.9)))
-            .on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &url, tx))
     };
+    let k = key.to_owned();
+    let open_u = open_url.clone();
+    let play_btn = icon_btn(&icons::PLAY_FILL, t("Play video")).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        super::webview::open_or_fallback(acc(s), k.clone(), embed_url.clone(), open_u.clone(), title.clone(), (w, h), tx);
+    });
+    let open_btn = icon_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        super::links::open(acc(s), &open_url, tx);
+    });
     let group = row()
         .gap(1.0)
         .padding(3.0)
@@ -213,8 +339,8 @@ fn youtube<S: 'static>(st: &ShellState, e: &Embed, v: &EmbedMedia, p: &Palette, 
         .fill(rgba(3, 3, 4, 0.86))
         .border(1.0, rgba(255, 255, 255, 0.12))
         .backdrop_blur(16.0)
-        .child(button(&icons::PLAY_FILL, t("Play video"), url.clone()))
-        .child(button(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab"), url));
+        .child(play_btn)
+        .child(open_btn);
     super::picture(poster, w, h, 4.0, p).fill(p.background_primary).child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(group))
 }
 
@@ -265,8 +391,8 @@ fn group_fields(fields: &[reflux_model::EmbedField]) -> Vec<Vec<&reflux_model::E
 #[allow(clippy::too_many_arguments)]
 fn rich<S: 'static>(store: &Store, st: &ShellState, m: &Message, i: usize, e: &Embed, gallery: &[&EmbedMedia], p: &Palette, acc: ShellAccess<S>) -> El {
     let youtube = is_youtube(e);
-    // A YouTube video is an iframe URL with no proxy copy; its size is enough.
-    let video = valid(&e.video).or_else(|| e.video.as_ref().filter(|v| youtube && v.width.is_some() && v.height.is_some()));
+    let iframe_v = iframe_video(e);
+    let video = valid(&e.video).or(iframe_v);
     let image = valid(&e.image);
     let thumb = valid(&e.thumbnail);
     let show_gallery = gallery.len() > 1 || (video.is_none() && image.is_none() && thumb.is_none() && !gallery.is_empty());
@@ -325,7 +451,7 @@ fn rich<S: 'static>(store: &Store, st: &ShellState, m: &Message, i: usize, e: &E
         let media = if show_gallery {
             gallery_mosaic(store, st, m, gallery, p, acc)
         } else if let Some(v) = video {
-            if youtube { self::youtube(st, e, v, p, acc) } else { self::video(store, st, m, &key, v, thumb, p, acc) }
+            if iframe_v.is_some() { self::iframe_player(st, &key, e, v, p, acc) } else { self::video(store, st, m, &key, v, thumb, p, acc) }
         } else {
             let x = image.or(thumb).expect("has media");
             let (w, h) = dims(x);
@@ -409,5 +535,63 @@ mod tests {
         assert_eq!(normalized(Some("https://a.b/x/")), Some("https://a.b/x".into()));
         let e = Embed { kind: "gifv".into(), provider: Some(Default::default()), ..Default::default() };
         assert!(!has_rich(&e), "a gifv's provider alone isn't rich content");
+    }
+
+    #[test]
+    fn iframe_video_detection_allows_youtube_and_https_non_proxied_embeds() {
+        let yt = Embed {
+            kind: "video".into(),
+            url: Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ".into()),
+            video: Some(EmbedMedia {
+                url: "https://www.youtube.com/embed/dQw4w9WgXcQ".into(),
+                width: Some(1280),
+                height: Some(720),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(is_youtube(&yt));
+        assert!(iframe_video(&yt).is_some());
+
+        let vimeo = Embed {
+            kind: "video".into(),
+            url: Some("https://vimeo.com/76979871".into()),
+            video: Some(EmbedMedia {
+                url: "https://player.vimeo.com/video/76979871".into(),
+                width: Some(640),
+                height: Some(360),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(!is_youtube(&vimeo));
+        assert!(iframe_video(&vimeo).is_some());
+
+        // Proxied direct video streams stay on the inline GStreamer/MF clip player.
+        let proxied = Embed {
+            kind: "video".into(),
+            video: Some(EmbedMedia {
+                url: "https://cdn.example.com/clip.mp4".into(),
+                proxy_url: Some("https://media.example.com/clip.mp4".into()),
+                width: Some(640),
+                height: Some(360),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(iframe_video(&proxied).is_none());
+
+        // Unsafe schemes are rejected.
+        let unsafe_js = Embed {
+            kind: "video".into(),
+            video: Some(EmbedMedia {
+                url: "javascript:alert(1)".into(),
+                width: Some(640),
+                height: Some(360),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(iframe_video(&unsafe_js).is_none());
     }
 }
