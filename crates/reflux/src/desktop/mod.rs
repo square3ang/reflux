@@ -636,6 +636,7 @@ pub fn on_quit(s: &mut State, _: &mut rune::Tx) {
 
 /// `App::on_close`: hide to the tray when it shows and close-to-tray is on, else quit.
 pub fn on_close(s: &mut State, tx: &mut rune::Tx) {
+    crate::shell::webview::close();
     window::save_size(s);
     if !(s.app.saved.desktop.close_to_tray && s.desktop.tray.is_some()) {
         tx.quit();
