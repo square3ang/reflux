@@ -8,8 +8,8 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs"] }
@@ -31,14 +31,14 @@ reflux-voice = { path = "crates/reflux-voice", default-features = false }
 # Rune patches these (its `vendor/`) and asks apps to do the same: a dependency's `[patch]` doesn't
 # reach the workspace that builds it. Keep the rev in step with `rune` above.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "8fa6403ae9c34b502f22cf04946bd803bb18d7da" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
 
 [profile.dev.package."*"]
 debug = false
