@@ -18,6 +18,37 @@ use rune::Tx;
 
 use super::ShellState;
 
+/// Decision for a WebView navigation request.
+#[cfg_attr(not(feature = "webview"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavDecision {
+    Allow,
+    OpenExternal,
+    Deny,
+}
+
+/// Decides whether a top-level WebView navigation to `target_url` should be allowed,
+/// forwarded to the external browser, or denied outright.
+#[cfg_attr(not(feature = "webview"), allow(dead_code))]
+pub fn navigation_allowed(initial_embed_url: &str, target_url: &str) -> NavDecision {
+    let Ok(target) = url::Url::parse(target_url.trim()) else {
+        return NavDecision::Deny;
+    };
+    if target.scheme() != "https" || target.host_str().is_none_or(|h| h.is_empty()) {
+        return NavDecision::Deny;
+    }
+    if let Ok(initial) = url::Url::parse(initial_embed_url.trim())
+        && initial.scheme() == "https"
+        && let (Some(init_host), Some(tgt_host)) = (initial.host_str(), target.host_str())
+        && init_host.eq_ignore_ascii_case(tgt_host)
+        && initial.port_or_known_default() == target.port_or_known_default()
+        && initial.path() == target.path()
+    {
+        return NavDecision::Allow;
+    }
+    NavDecision::OpenExternal
+}
+
 /// Validates that `raw` is an `https://` URL with a non-empty host.
 /// Rejects `http:`, `javascript:`, `file:`, `data:`, and malformed URLs.
 pub fn is_allowed_url(raw: &str) -> bool {
@@ -119,14 +150,19 @@ pub fn is_within_viewport(embed: [f32; 4], viewport: Option<[f32; 4]>) -> bool {
 #[cfg_attr(not(feature = "webview"), allow(dead_code))]
 pub fn is_obstructed(st: &ShellState) -> bool {
     crate::crash::shown().is_some()
+        || (st.guild.is_none() && st.channel.is_none())
         || st.settings.is_some()
         || st.switcher.is_some()
         || st.media_ui.viewer.is_some()
         || st.media_ui.mature_details.is_some()
         || st.media_ui.link_warning.is_some()
         || st.media_ui.badge_list.is_some()
+        || st.media_ui.confirm_delete.is_some()
+        || st.media_ui.volume_pop.is_some()
         || st.popups.open.is_some()
         || st.expr.target.is_some()
+        || st.expr.reactions.is_some()
+        || st.expr.confirm_clear.is_some()
         || st.confirm_delete.is_some()
         || st.confirm_unpin.is_some()
         || st.confirm_leave.is_some()
@@ -136,13 +172,31 @@ pub fn is_obstructed(st: &ShellState) -> bool {
         || st.upload_edit.is_some()
         || st.join_confirm.is_some()
         || st.debug.is_some()
+        || st.devtools.confirm.is_some()
         || st.account.sudo.is_some()
+        || st.account.profile_modal.is_some()
+        || st.account.modal.is_some()
+        || st.account_gate.claim.is_some()
+        || st.account_gate.help.is_some()
+        || st.account_gate.bar_confirm.is_some()
+        || st.account_gate.recovery_kit
+        || st.account_gate.offer
+        || st.account_gate.bounced.is_some()
         || st.drop_hover
         || st.voice.stream_fullscreen
+        || st.voice.modal.is_some()
+        || (st.call.app_fullscreen && st.voice.call_view && st.voice.channel.is_some())
         || (st.voice.call_view && st.voice.channel.is_some_and(|(g, c)| g.is_some() || st.channel == Some(c)))
         || st.social.discovery
+        || st.social.mass.is_some()
+        || st.social.inbox_open
         || st.social.members.as_ref().is_some_and(|m| Some(m.guild) == st.guild)
         || st.nav.favorites
+        || st.nav.crop.is_some()
+        || st.nav.timezone
+        || st.nav.add_favorite.is_some()
+        || st.nav.folder.is_some()
+        || st.nav.confirm_purge.is_some()
 }
 
 thread_local! {
@@ -153,6 +207,8 @@ thread_local! {
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
     #[cfg(not(feature = "webview"))]
     static ACTIVE_STUB: RefCell<Option<String>> = const { RefCell::new(None) };
+    #[cfg(all(feature = "webview", target_os = "linux"))]
+    static GTK_INITIALIZED: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(feature = "webview")]
@@ -181,10 +237,7 @@ struct Active {
 
 #[cfg(all(feature = "webview", target_os = "linux"))]
 fn ensure_gtk_init() -> Result<(), String> {
-    thread_local! {
-        static INIT: Cell<bool> = const { Cell::new(false) };
-    }
-    INIT.with(|done| {
+    GTK_INITIALIZED.with(|done| {
         if done.get() {
             return Ok(());
         }
@@ -203,8 +256,35 @@ fn logical_to_wry_rect(b: [f64; 4]) -> wry::Rect {
 }
 
 #[cfg(feature = "webview")]
+fn open_external_async(url: String) {
+    if !is_allowed_url(&url) {
+        return;
+    }
+    crate::app::update_tx(move |s, tx| {
+        crate::shell::links::open(&mut s.app.shell, &url, tx);
+    });
+}
+
+#[cfg(feature = "webview")]
 fn build_webview_attrs<'a>(url: &str, is_youtube: bool) -> wry::WebViewBuilder<'a> {
-    let mut builder = wry::WebViewBuilder::new().with_url(url).with_autoplay(true);
+    let initial_url = url.to_owned();
+    let mut builder = wry::WebViewBuilder::new()
+        .with_url(url)
+        .with_autoplay(true)
+        .with_incognito(true)
+        .with_devtools(cfg!(debug_assertions))
+        .with_navigation_handler(move |nav_url| match navigation_allowed(&initial_url, &nav_url) {
+            NavDecision::Allow => true,
+            NavDecision::OpenExternal => {
+                open_external_async(nav_url);
+                false
+            }
+            NavDecision::Deny => false,
+        })
+        .with_new_window_req_handler(|req_url, _features| {
+            open_external_async(req_url);
+            wry::NewWindowResponse::Deny
+        });
     if is_youtube {
         let mut headers = wry::http::HeaderMap::new();
         headers.insert(
@@ -359,6 +439,12 @@ pub fn close() {
 /// `App::on_display_close`: tears down any active WebView and clears the window handle.
 pub fn teardown() {
     close();
+    #[cfg(all(feature = "webview", target_os = "linux"))]
+    if GTK_INITIALIZED.with(|done| done.get()) {
+        while gtk::events_pending() {
+            gtk::main_iteration_do(false);
+        }
+    }
     crate::desktop::window::clear_handle();
 }
 
@@ -589,5 +675,29 @@ mod tests {
         assert_eq!(zoomed_rect_to_logical([100.0, 200.0, 400.0, 225.0], 1.5), [150.0, 300.0, 600.0, 337.5]);
         assert_eq!(zoomed_rect_to_physical([100.0, 200.0, 400.0, 225.0], 1.5, 2.0), [300.0, 600.0, 1200.0, 675.0]);
         assert_eq!(zoomed_rect_to_logical([10.0, 20.0, 0.0, 0.0], f32::NAN), [10.0, 20.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn navigation_handler_blocks_external_and_unsafe_urls() {
+        let initial = "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1";
+        assert_eq!(navigation_allowed(initial, initial), NavDecision::Allow);
+        assert_eq!(
+            navigation_allowed(initial, "https://WWW.YOUTUBE.COM/embed/dQw4w9WgXcQ?autoplay=1&enablejsapi=1"),
+            NavDecision::Allow
+        );
+        assert_eq!(
+            navigation_allowed(initial, "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+            NavDecision::OpenExternal
+        );
+        assert_eq!(
+            navigation_allowed(initial, "https://example.com/some-page"),
+            NavDecision::OpenExternal
+        );
+        assert_eq!(navigation_allowed(initial, "javascript:alert(1)"), NavDecision::Deny);
+        assert_eq!(navigation_allowed(initial, "file:///etc/passwd"), NavDecision::Deny);
+        assert_eq!(navigation_allowed(initial, "data:text/html,<script>alert(1)</script>"), NavDecision::Deny);
+        assert_eq!(navigation_allowed(initial, "blob:https://www.youtube.com/123"), NavDecision::Deny);
+        assert_eq!(navigation_allowed(initial, "http://www.youtube.com/watch?v=dQw4w9WgXcQ"), NavDecision::Deny);
+        assert_eq!(navigation_allowed(initial, "not a url"), NavDecision::Deny);
     }
 }
