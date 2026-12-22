@@ -608,7 +608,7 @@ fn card<S: 'static>(store: &Store, st: &ShellState, forum: &Channel, post: &Chan
     if !open {
         c = c.hover(p.background_modifier_hover);
     }
-    c.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+    c.on_press(move |s: &mut S, tx: &mut Tx| {
         let st = acc(s);
         if tx.mods().shift { threads::open_full(st, id) } else { threads::open(st, parent, thread.id) }
     })
@@ -748,7 +748,7 @@ fn composer<S: 'static>(store: &Store, st: &ShellState, c: &Channel, d: &Draft, 
     }
     // `.composerBar`.
     let mut start = row().flex_wrap().gaps(4.0, 4.0).center_y().min_w(0.0).grow(1.0).shrink();
-    start = start.child(icon_button(&icons::IMAGE_SQUARE_BOLD, t("Add images or files"), false).key("forum-post-attach").on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    start = start.child(icon_button(&icons::IMAGE_SQUARE_BOLD, t("Add images or files"), false).key("forum-post-attach").on_press(move |_: &mut S, tx: &mut Tx| {
         let options = rune::FileDialogOptions { title: "Upload file".into(), ..Default::default() };
         tx.open_file(options, move |s: &mut S, r, _| match r {
             Ok(Some(path)) => {

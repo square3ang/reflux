@@ -28,7 +28,7 @@ const EMBED_TALL_H: f32 = 450.0;
 const MEDIA_OUTER_W: f32 = 432.0;
 const TEXT_OUTER_W: f32 = 516.0;
 /// `MAX_GALLERY_MEDIA`.
-const MAX_GALLERY: usize = 10;
+const MAX_GALLERY: usize = 20;
 
 /// `isValidMedia`: a proxy URL and both dimensions.
 fn valid(m: &Option<EmbedMedia>) -> Option<&EmbedMedia> {
@@ -275,7 +275,7 @@ fn iframe_player<S: 'static>(st: &ShellState, key: &str, e: &Embed, v: &EmbedMed
                                 .role("button")
                                 .label(t("Open in new tab").to_owned())
                                 .child(text(t("Open in new tab")).font(font(12.0, 500.0)).color(p.text_primary))
-                                .on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)),
+                                .on_press(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)),
                         )
                         .child(
                             row()
@@ -303,7 +303,7 @@ fn iframe_player<S: 'static>(st: &ShellState, key: &str, e: &Embed, v: &EmbedMed
             .center_y()
             .fill(p.background_tertiary)
             .child(text(title.unwrap_or_else(|| t("Video").to_owned())).font(font(12.0, 500.0)).color(p.text_secondary).truncate().grow(1.0).min_w(0.0))
-            .child(small_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)))
+            .child(small_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &open_u, tx)))
             .child(small_btn(&icons::X_BOLD, t("Close")).on_press(|_: &mut S| super::webview::close()));
         let surface = el().size(w, h).fill(Color::BLACK).on_layout_any(move |r, tx| {
             super::webview::update_bounds(&k, r, tx);
@@ -326,10 +326,10 @@ fn iframe_player<S: 'static>(st: &ShellState, key: &str, e: &Embed, v: &EmbedMed
     };
     let k = key.to_owned();
     let open_u = open_url.clone();
-    let play_btn = icon_btn(&icons::PLAY_FILL, t("Play video")).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+    let play_btn = icon_btn(&icons::PLAY_FILL, t("Play video")).on_press(move |s: &mut S, tx: &mut Tx| {
         super::webview::open_or_fallback(acc(s), k.clone(), embed_url.clone(), open_u.clone(), title.clone(), (w, h), tx);
     });
-    let open_btn = icon_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+    let open_btn = icon_btn(&icons::ARROW_SQUARE_OUT_FILL, t("Open in new tab")).on_press(move |s: &mut S, tx: &mut Tx| {
         super::links::open(acc(s), &open_url, tx);
     });
     let group = row()
@@ -358,7 +358,7 @@ fn link<S: 'static>(t: El, url: Option<&str>, acc: ShellAccess<S>) -> El {
     match url {
         Some(u) => {
             let u = u.to_owned();
-            t.cursor(rune::Cursor::Pointer).role("link").on_press_tx(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &u, tx))
+            t.cursor(rune::Cursor::Pointer).role("link").on_press(move |s: &mut S, tx: &mut Tx| super::links::open(acc(s), &u, tx))
         }
         None => t,
     }

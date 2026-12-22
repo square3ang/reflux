@@ -123,7 +123,7 @@ from a `fonts` folder beside the binary (or `assets/fonts` in a checkout); witho
 scripts fall back to system fonts. Build them from Fluxer's font package:
 
 ```sh
-python3 scripts/fonts-extract.py <fluxer>/packages/fonts/files
+python3 scripts/fonts-extract.py <fluxer>/fluxer_common/js/fluxer-fonts/files
 ```
 
 </details>

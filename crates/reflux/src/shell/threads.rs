@@ -375,7 +375,7 @@ pub(super) fn chip<S: 'static>(store: &Store, st: &ShellState, m: &Message, p: &
                         .child(icon(&icons::CARET_RIGHT_BOLD, 12.0).color(p.brand_primary_light)),
                 ),
         )
-        .on_press_tx(move |s: &mut S, tx| open_from_event(acc(s), &thread, tx.mods().shift))
+        .on_press(move |s: &mut S, tx: &mut rune::Tx| open_from_event(acc(s), &thread, tx.mods().shift))
         .on_secondary_press(move |s: &mut S, at, _| open_menu(acc(s), id, [at.x, at.y]));
     if let Some(pv) = preview {
         c = c.child(text(pv).font(font(13.0, 400.0).lh(16.0)).color(p.text_primary_muted).truncate());
@@ -1061,7 +1061,7 @@ fn browser_item<S: 'static>(st: &ShellState, t: &Channel, p: &Palette, acc: Shel
         .key(format!("thread-item-{id}"))
         .child(text(t.name.clone().unwrap_or_default()).font(font(15.0, 600.0).lh(20.0)).color(p.text_primary).truncate())
         .child(meta)
-        .on_press_tx(move |s: &mut S, tx| open_from_event(acc(s), &thread, tx.mods().shift))
+        .on_press(move |s: &mut S, tx: &mut rune::Tx| open_from_event(acc(s), &thread, tx.mods().shift))
         .on_secondary_press(move |s: &mut S, at, _| open_menu(acc(s), id, [at.x, at.y]))
 }
 

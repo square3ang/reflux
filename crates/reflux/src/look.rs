@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 pub struct Prefs {
     /// `fontSize`: the chat's text size in px (12, 14, 15, 16, 18, 20, 24).
     pub font_size: f32,
+    pub system_font: bool,
     /// `messageGroupSpacing` / `compactMessageGroupSpacing` (0, 4, 8, 16, 24).
     pub group_spacing: f32,
     pub compact_group_spacing: f32,
@@ -167,6 +168,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             font_size: 16.0,
+            system_font: cfg!(windows),
             group_spacing: 16.0,
             compact_group_spacing: 0.0,
             compact_avatars: false,

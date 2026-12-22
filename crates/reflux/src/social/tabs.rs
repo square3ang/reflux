@@ -240,7 +240,7 @@ fn webhooks<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, channel: O
                 .center_y()
                 .child(col().grow(1.0).min_w(0.0).child(title(w["name"].as_str().unwrap_or("Webhook").to_string(), p)).child(small(format!("#{ch} · created by {by}"), p)));
             if let Some(url) = url {
-                r = r.child(Button::<S>::new("Copy URL").variant(ButtonVariant::Secondary).size(ButtonSize::Compact).key(format!("webhook-copy-{id}")).el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(url.clone())));
+                r = r.child(Button::<S>::new("Copy URL").variant(ButtonVariant::Secondary).size(ButtonSize::Compact).key(format!("webhook-copy-{id}")).el(p).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(url.clone())));
             }
             r.child(Button::new(t("Edit")).variant(ButtonVariant::Secondary).size(ButtonSize::Compact).key(format!("webhook-edit-{id}")).on_press(move |s: &mut S| {
                 let sh = acc(s);
@@ -299,7 +299,7 @@ pub fn webhook_editor<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, 
                 .gap(8.0)
                 .center_y()
                 .child(small(avatar, p))
-                .child(Button::<S>::new(t("Change avatar")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press_tx(crate::guild::pick_image(acc, "avatar")))
+                .child(Button::<S>::new(t("Change avatar")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press(crate::guild::pick_image(acc, "avatar")))
                 .child(Button::new(t("Remove avatar")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).on_press(move |s: &mut S| {
                     acc(s).form.data.insert("avatar".into(), Value::Null);
                 }).el(p)),

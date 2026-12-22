@@ -314,6 +314,27 @@ fn channel_row<S: 'static>(store: &Store, st: &ShellState, c: &Channel, selected
             el().absolute(-4.0, 1.0 + 16.0 - 4.0).size(8.0, 8.0).corners([0.0, 4.0, 4.0, 0.0]).fill(p.text_primary).opacity(if muted || dim_dot { 0.4 } else { 1.0 }),
         );
     }
+    if c.kind == reflux_model::ChannelType::GUILD_VOICE {
+        use super::voice_list::VoiceDrag;
+        container = container
+            .accepts_payload(move |_: &S, payload| payload.downcast_ref::<VoiceDrag>().is_some_and(|d| d.accepts(guild, id)))
+            .on_payload_hover(move |s: &mut S, hover, _| {
+                if let Some(d) = &mut acc(s).voice_drag {
+                    if hover.phase() != rune::PayloadHoverPhase::Leave {
+                        d.over = Some(id);
+                    } else if d.over == Some(id) {
+                        d.over = None;
+                    }
+                }
+            })
+            .on_payload_drop_as(move |s: &mut S, d: &VoiceDrag, _, _| {
+                if d.me {
+                    acc(s).join_voice(guild, id);
+                } else {
+                    acc(s).social(reqwest::Method::PATCH, format!("/guilds/{}/members/{}", d.guild, d.user), Some(serde_json::json!({ "channel_id": id })), crate::social::Done::Nothing);
+                }
+            });
+    }
     container.key(format!("ch-{id}"))
 }
 

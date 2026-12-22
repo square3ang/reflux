@@ -200,6 +200,9 @@ fn guild_menu<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, acc: She
             .item(MenuItem::new("create-channel", t("Create channel")).icon(&icons::PLUS_CIRCLE_FILL).on_select(create(false)))
             .item(MenuItem::new("create-category", t("Create category")).icon(&icons::FOLDER_PLUS_FILL).on_select(create(true)));
     }
+    if crate::social::has_role_picker(store, g) {
+        m = m.item(MenuItem::new("choose-roles", t("Choose roles")).icon(&icons::USER_CIRCLE_FILL).on_select(move |s: &mut S| acc(s).open_social(crate::social::Modal::ChooseRoles(g))));
+    }
     let hide = store.guild_settings.get(&Some(g)).is_some_and(|s| s.hide_muted_channels);
     m = m
         .separator()

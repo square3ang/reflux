@@ -386,7 +386,7 @@ fn item<S: 'static>(menu: &str, it: MenuItem<S>, access: impl PopupAccess<S>, p:
         return r.opacity(0.5).disabled(true).cursor(rune::Cursor::NotAllowed);
     }
     let (f, keep) = (it.on_select, it.keep_open);
-    r.on_press_tx(move |s: &mut S, tx| {
+    r.on_press(move |s: &mut S, tx: &mut rune::Tx| {
         if !keep {
             access(s).close();
         }

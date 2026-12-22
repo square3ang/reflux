@@ -266,6 +266,14 @@ pub fn plus_menu<S: 'static>(store: &reflux_store::Store, st: &ShellState, c: &r
     if has_text {
         m = m.item(gated(MenuItem::new("upload-text", t("Upload your message as a file")).icon(&icons::FILE_TEXT_FILL).on_select(move |s: &mut S| in_slot(acc(s), slot, text_as_file))));
     }
+    if super::gating::can_send(store, st, c) {
+        m = m.item(MenuItem::new("favorites", t("Favorites")).on_select(move |s: &mut S| crate::social::open_favorites(acc(s), parent, pane)));
+    }
+    use reflux_model::ChannelType as C;
+    if (matches!(c.kind, C::GUILD_TEXT | C::GUILD_VOICE | C::GUILD_ANNOUNCEMENT | C::DM | C::GROUP_DM) || c.kind.is_thread())
+        && super::gating::can_send(store, st, c) && (c.guild_id.is_none() || store.permissions(c.id).contains(reflux_model::Permissions::SEND_POLLS)) {
+        m = m.item(MenuItem::new("create-poll", t("Create poll")).on_select(move |s: &mut S| acc(s).open_social(crate::social::Modal::Poll(parent))));
+    }
     if can_thread {
         m = m.item(MenuItem::new("create-thread", t("Create thread")).icon(&icons::CHATS_FILL).on_select(move |s: &mut S| super::threads::start_create(acc(s), parent, None)));
     }

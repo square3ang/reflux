@@ -362,7 +362,12 @@ fn participant<S: 'static>(store: &Store, st: &ShellState, c: &Channel, r: Row, 
         }
     }
     if let Some(g) = gid.filter(|g| r.device.is_none() && crate::social::moderation::can_moderate(store, *g, u, Permissions::MOVE_MEMBERS)) {
-        item = draggable(item, store, st, g, cid, u, me, &r.key, acc);
+        if st.voice_drag.as_ref().is_some_and(|d| d.key == r.key) {
+            item = item.opacity(0.5);
+        }
+        item = item.drag_payload(VoiceDrag { guild: g, user: u, from: cid, me, key: r.key.clone(), over: None })
+            .on_payload_drag_start(move |s: &mut S, payload, _| acc(s).voice_drag = payload.downcast_ref::<VoiceDrag>().cloned())
+            .on_payload_drag_end(move |s: &mut S, _, _| acc(s).voice_drag = None);
     }
     super::call::ParticipantMenu::participant_menu(item, u, gid, acc)
 }
@@ -373,61 +378,17 @@ pub struct VoiceDrag {
     pub guild: Snowflake,
     pub user: Snowflake,
     pub from: Snowflake,
+    pub me: bool,
     /// The dragged row's key.
     pub key: String,
     /// The voice channel under the pointer (not the one it's in).
     pub over: Option<Snowflake>,
 }
 
-/// `VoiceParticipantItem`'s `useDrag` and `ChannelItem`'s drop: dragging the row onto another
-/// voice channel moves the member there (`channel_id` patch), or joins it when it's us.
-// Rune has no in-app drop targets, so the row's own drag picks the `ch-{id}` row under the pointer.
-#[allow(clippy::too_many_arguments)]
-fn draggable<S: 'static>(item: El, store: &Store, st: &ShellState, gid: Snowflake, cid: Snowflake, u: Snowflake, me: bool, key: &str, acc: ShellAccess<S>) -> El {
-    let mut item = item;
-    if st.voice_drag.as_ref().is_some_and(|d| d.key == key) {
-        // `.participantRowDragging`.
-        item = item.opacity(0.5);
+impl VoiceDrag {
+    pub fn accepts(&self, guild: Option<Snowflake>, channel: Snowflake) -> bool {
+        guild == Some(self.guild) && channel != self.from
     }
-    let voice: std::rc::Rc<[Snowflake]> = store.channels.values().filter(|c| c.guild_id == Some(gid) && c.id != cid && c.kind == reflux_model::ChannelType::GUILD_VOICE).map(|c| c.id).collect();
-    let key = key.to_string();
-    item.on_drag(move |s: &mut S, d: &mut rune::Drag, tx| {
-        let sh = acc(s);
-        match d.phase {
-            rune::Phase::Down => {}
-            rune::Phase::Move => {
-                if sh.voice_drag.is_none() && d.dx * d.dx + d.dy * d.dy <= 16.0 {
-                    return;
-                }
-                if sh.voice_drag.is_none() {
-                    sh.voice_drag = Some(VoiceDrag { guild: gid, user: u, from: cid, key: key.clone(), over: None });
-                }
-                let [x, y] = d.window_point();
-                let (key, voice) = (key.clone(), voice.clone());
-                tx.element_at(x, y, move |s: &mut S, picked, _| {
-                    let over = picked.and_then(|p| row_channel(p.path())).filter(|id| voice.contains(id));
-                    if let Some(d) = acc(s).voice_drag.as_mut().filter(|d| d.key == key && d.over != over) {
-                        d.over = over;
-                    }
-                });
-            }
-            rune::Phase::Up => {
-                let over = sh.voice_drag.take().and_then(|v| v.over);
-                if let Some(to) = over.filter(|_| !d.cancelled()) {
-                    if me {
-                        sh.join_voice(Some(gid), to);
-                    } else {
-                        sh.social(reqwest::Method::PATCH, format!("/guilds/{gid}/members/{u}"), Some(serde_json::json!({ "channel_id": to })), crate::social::Done::Nothing);
-                    }
-                }
-            }
-        }
-    })
-}
-
-/// The channel whose sidebar row (`ch-{id}`) holds the element at `path`.
-fn row_channel(path: &str) -> Option<Snowflake> {
-    path.split('/').find_map(|seg| seg.strip_prefix("ch-")?.parse().ok()).map(Snowflake)
 }
 
 /// `StreamWatchHoverPopout`'s `useHover` (200ms open, 150ms close) on a LIVE row.
@@ -676,13 +637,13 @@ pub(super) fn user_count(count: usize, limit: u32, p: &Palette) -> El {
 
 #[cfg(test)]
 mod tests {
-    /// A dragged participant lands on the channel row the picked element sits in.
     #[test]
-    fn a_participant_drop_reads_the_picked_channel_row() {
+    fn voice_drop_requires_another_channel_in_the_same_guild() {
         use reflux_model::Snowflake;
-        assert_eq!(super::row_channel("#0/sidebar/#3/ch-42/#0/#1"), Some(Snowflake(42)));
-        assert_eq!(super::row_channel("#0/sidebar/#3/voice-42/vu-42-7"), None, "a participant row");
-        assert_eq!(super::row_channel("#0/sidebar/ch-42-x"), None);
+        let drag = super::VoiceDrag { guild: Snowflake(1), from: Snowflake(2), user: Snowflake(3), me: false, key: String::new(), over: None };
+        assert!(drag.accepts(Some(drag.guild), Snowflake(4)));
+        assert!(!drag.accepts(Some(drag.guild), drag.from));
+        assert!(!drag.accepts(Some(Snowflake(5)), Snowflake(4)));
     }
 
     use super::collate;

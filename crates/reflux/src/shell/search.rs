@@ -301,6 +301,7 @@ pub fn bar<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: ShellAc
     let (spans, rings) = token_spans(&s.query.text, p);
     let field = text_input(&s.query, font(14.0, 400.0).lh(20.0))
         .key("search-field")
+        .label(t("Search"))
         .grow(1.0)
         .min_w(0.0)
         .single_line()

@@ -169,7 +169,7 @@ pub(super) fn create_fields<S: 'static>(st: &ShellState, p: &Palette, acc: Shell
         face
     };
     let mut icon_buttons = row().gap(8.0).child(
-        Button::<S>::new(if icon_set { t("Change icon") } else { t("Upload icon") }).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press_tx(pick_image(acc, "icon")),
+        Button::<S>::new(if icon_set { t("Change icon") } else { t("Upload icon") }).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press(pick_image(acc, "icon")),
     );
     if icon_set {
         icon_buttons = icon_buttons.child(
@@ -264,7 +264,7 @@ fn invite<S: 'static>(store: &Store, st: &ShellState, ch: Snowflake, edit: bool,
     let shown = if hide { crate::i18n::t("Link hidden while sharing").to_string() } else { link.clone().unwrap_or_default() };
     // `CopyLinkSection`: the link in a read-only field with a Copy button inside it.
     let bg = p.form_surface_background;
-    let copy = Button::<S>::new(t("Copy")).size(ButtonSize::Compact).disabled(link.is_none()).key("invite-copy").el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    let copy = Button::<S>::new(t("Copy")).size(ButtonSize::Compact).disabled(link.is_none()).key("invite-copy").el(p).on_press(move |_: &mut S, tx: &mut Tx| {
         if let Some(l) = &link {
             tx.copy(l.clone());
         }
@@ -506,8 +506,8 @@ fn notifications<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, p: &P
         section(t("Unread badges"), t("Choose when this community shows an unread badge. \"Default\" preserves the normal unread indicator behavior and respects mute."), radios)
     });
     // `mentionPreferenceOptions`: the member's `mention_flags` here (`GuildMemberCommands.updateProfile`).
-    let flags = store.member(g, store.my_id()).and_then(|m| m.mention_flags).map_or(0, |f| f.0).to_string();
-    let opts = [("0", t("Inherit from account"), None), ("1", t("Prefer @mention"), None), ("2", t("Prefer no @mention"), None)];
+    let flags = store.member(g, store.my_id()).and_then(|m| m.mention_reply_flags.or(m.mention_flags)).map_or(0, |f| f.0).to_string();
+    let opts = [("0", t("Inherit from account"), None), ("1", t("Prefer @mention"), None), ("2", t("Prefer no @mention"), None), ("5", t("Prefer @mention without warning"), None), ("6", t("Prefer no @mention without warning"), None)];
     let reply = RadioGroup::new(&opts, Some(&flags))
         .on_change(move |sh: &mut S, v| {
             let f: u8 = v.parse().unwrap_or(0);

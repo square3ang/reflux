@@ -16,7 +16,7 @@ use crate::ui::{Button, ButtonSize, ButtonVariant, Checkbox, MenuEntry, MenuItem
 use crate::i18n::t;
 
 /// `max_group_dm_recipients` minus you.
-const MAX_PICK: usize = 9;
+const MAX_PICK: usize = 99;
 
 pub fn open_create_dm(st: &mut ShellState) {
     st.open_social(Modal::CreateDm);
@@ -131,7 +131,7 @@ fn invite_section<S: 'static>(st: &ShellState, c: Snowflake, p: &Palette, acc: S
     let action = match &link {
         Some(l) => {
             let l = l.clone();
-            Button::<S>::new(t("Copy")).size(ButtonSize::Compact).key("group-invite-copy").el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(l.clone()))
+            Button::<S>::new(t("Copy")).size(ButtonSize::Compact).key("group-invite-copy").el(p).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(l.clone()))
         }
         None => Button::new(t("Generate invite link")).size(ButtonSize::Compact).key("group-invite").on_press(move |s: &mut S| {
             acc(s).social(Method::POST, format!("/channels/{c}/invites"), Some(json!({ "max_age": 86400 })), Done::Form("invite".into()))
@@ -168,7 +168,7 @@ pub fn edit_group<S: 'static>(store: &Store, st: &ShellState, c: Snowflake, p: &
         _ => crate::shell::group_avatar(store, st, ch, 80.0, p.background_secondary, p),
     };
     let has_icon = matches!(icon_pick, Some(Value::String(_))) || (icon_pick.is_none() && ch.icon.is_some());
-    let mut buttons = row().gap(8.0).child(Button::<S>::new(if has_icon { t("Change icon") } else { t("Upload icon") }).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press_tx(crate::guild::pick_image(acc, "icon")));
+    let mut buttons = row().gap(8.0).child(Button::<S>::new(if has_icon { t("Change icon") } else { t("Upload icon") }).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press(crate::guild::pick_image(acc, "icon")));
     if has_icon {
         buttons = buttons.child(Button::new(t("Remove icon")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).on_press(move |s: &mut S| {
             acc(s).form.data.insert("icon".into(), Value::Null);

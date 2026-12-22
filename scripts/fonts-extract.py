@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the script faces of Fluxer's `--font-sans` chain from @fluxer/fonts (fontTools).
 
-    scripts/fonts-extract.py <fluxer>/packages/fonts/files [out dir, default assets/fonts]
+    scripts/fonts-extract.py <fluxer>/fluxer_common/js/fluxer-fonts/files [out dir, default assets/fonts]
 
 Each `FluxerSans{script}-{weight}` is merged from its woff2 subsets into one TTF. They ship in
 a `fonts` folder beside the binary rather than built in (`theme::app_fonts` maps them).

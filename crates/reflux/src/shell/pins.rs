@@ -246,7 +246,7 @@ fn card<S: 'static>(store: &Store, st: &ShellState, c: &Channel, m: &Message, ca
                 .hover_group()
                 .child(icon(&icons::X_BOLD, 16.0).color(p.text_primary_muted).group_color(p.text_primary))
                 .key(format!("pin-unpin-{id}"))
-                .on_press_tx(move |s: &mut S, tx| {
+                .on_press(move |s: &mut S, tx: &mut rune::Tx| {
                     let st = acc(s);
                     if tx.mods().shift {
                         unpin(st, ch, id);

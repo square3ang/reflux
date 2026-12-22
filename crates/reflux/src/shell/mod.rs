@@ -90,6 +90,7 @@ pub enum Intent {
     /// Fetch its newest messages if none are loaded; ack it.
     SelectChannel(Snowflake),
     /// `reply`: the message replied to and whether to ping its author.
+    Vote { channel: Snowflake, message: Snowflake, answers: Vec<u32> },
     SendMessage { channel: Snowflake, content: String, reply: Option<(Snowflake, bool)>, attachments: Vec<upload::Upload> },
     /// Send a failed message again / drop it (`MessageRetryUtils`, `deleteLocal`).
     RetrySend { channel: Snowflake, nonce: Snowflake },

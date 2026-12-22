@@ -342,7 +342,7 @@ fn favorites_actions<S: 'static>(st: &ShellState, p: &Palette, acc: ShellAccess<
     let has = !urls.is_empty();
     let mut export = button("gif-export", &icons::DOWNLOAD_SIMPLE, "Export GIF URLs", has);
     if has {
-        export = export.on_press_tx(move |_: &mut S, tx: &mut Tx| {
+        export = export.on_press(move |_: &mut S, tx: &mut Tx| {
             let body = format!("{}\n", urls.join("\n"));
             let options = rune::FileDialogOptions { title: "Export GIF URLs".into(), file_name: Some("fluxer-favorite-gifs.txt".into()), ..Default::default() };
             tx.save_file(options, move |s: &mut S, r, _| match r.map(|p| p.map(|p| std::fs::write(p, &body))) {

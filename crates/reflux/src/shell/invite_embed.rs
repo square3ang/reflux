@@ -337,7 +337,7 @@ pub fn guild_badge_sized<S: 'static>(features: &[String], badge_ids: &[String], 
         };
         let mut face = face.label(&b.name);
         if let Some(href) = b.href.clone() {
-            face = face.cursor(rune::Cursor::Pointer).on_press_tx(move |s: &mut S, tx| super::links::open(acc(s), &href, tx));
+            face = face.cursor(rune::Cursor::Pointer).on_press(move |s: &mut S, tx: &mut rune::Tx| super::links::open(acc(s), &href, tx));
         }
         // `.customBadgeTooltip`: the name in 600, the description under it.
         let line = |s: &str, w: f32| text(s.to_string()).font(font(13.0, w).lh(18.0)).color(p.text_primary).align(rune::Align::Center).wrap();

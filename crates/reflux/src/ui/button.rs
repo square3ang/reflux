@@ -200,7 +200,7 @@ impl<S: 'static> Button<S> {
                 b = b.on_press(move |s: &mut S| f(s));
             }
             if let Some(f) = self.on_press_tx {
-                b = b.on_press_tx(move |s: &mut S, tx: &mut rune::Tx| f(s, tx));
+                b = b.on_press(move |s: &mut S, tx: &mut rune::Tx| f(s, tx));
             }
             // Web buttons activate on Enter; Rune's AppKit rule would give Return to the dialog's
             // default button instead.

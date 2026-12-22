@@ -77,6 +77,10 @@ def main():
         if not po.exists() or d.name == "en-US":
             continue
         cat = parse_po(po)
+        # Preserve translations for Reflux-only strings missing from the upstream catalog.
+        previous = OUT / f"{d.name}.json"
+        if previous.exists():
+            cat = json.loads(previous.read_text()) | cat
         subset = {k: cat[k] for k in sorted(keys) if k in cat and cat[k] != k}
         (OUT / f"{d.name}.json").write_text(json.dumps(subset, ensure_ascii=False, indent=0, sort_keys=True) + "\n")
     ko = parse_po(LOCALES / "ko/messages.po")

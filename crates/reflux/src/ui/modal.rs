@@ -108,7 +108,8 @@ impl<S: 'static> Modal<S> {
                     .py(24.0)
                     .px(16.0)
                     .center()
-                    .child(card.modal(true, move |s: &mut S| close(s))),
+                    // Rune now starts at the first focusable descendant of the modal scope.
+                    .child(el().modal(true, move |s: &mut S| close(s)).child(card)),
             )
     }
 }

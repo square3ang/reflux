@@ -698,6 +698,15 @@ fn is_user_message(m: &Message) -> bool {
     m.kind.0 == 0 || m.kind.0 == 19
 }
 
+pub fn toggle_bookmark(st: &mut ShellState, ch: Snowflake, id: Snowflake) {
+    if st.social.saved.remove(&id) {
+        st.social(Method::DELETE, format!("/users/@me/saved-messages/{id}"), None, Done::Nothing);
+    } else {
+        st.social.saved.insert(id);
+        st.social(Method::POST, "/users/@me/saved-messages", Some(json!({ "channel_id": ch, "message_id": id })), Done::Nothing);
+    }
+}
+
 /// The message menu's social items.
 pub fn message_items<S: 'static>(store: &Store, st: &ShellState, c: &Channel, m: &Message, acc: ShellAccess<S>) -> Vec<MenuEntry<S>> {
     let (ch, id) = (c.id, m.id);
@@ -708,19 +717,8 @@ pub fn message_items<S: 'static>(store: &Store, st: &ShellState, c: &Channel, m:
         out.push(MenuEntry::Item(MenuItem::new("forward", t("Forward")).icon(&icons::ARROW_BEND_UP_RIGHT_FILL).on_select(move |s: &mut S| acc(s).open_social(Modal::Forward { channel: ch, message: id }))));
     }
     let saved = st.social.saved.contains(&id);
-    out.push(MenuEntry::Item(if saved {
-        MenuItem::new("unbookmark", t("Remove bookmark")).icon(&icons::BOOKMARK_SIMPLE_FILL).on_select(move |s: &mut S| {
-            let st = acc(s);
-            st.social.saved.remove(&id);
-            st.social(Method::DELETE, format!("/users/@me/saved-messages/{id}"), None, Done::Nothing);
-        })
-    } else {
-        MenuItem::new("bookmark", t("Bookmark message")).icon(&icons::BOOKMARK_SIMPLE_FILL).on_select(move |s: &mut S| {
-            let st = acc(s);
-            st.social.saved.insert(id);
-            st.social(Method::POST, "/users/@me/saved-messages", Some(json!({ "channel_id": ch, "message_id": id })), Done::Nothing);
-        })
-    }));
+    let (key, label) = if saved { ("unbookmark", "Remove bookmark") } else { ("bookmark", "Bookmark message") };
+    out.push(MenuEntry::Item(MenuItem::new(key, t(label)).icon(&icons::BOOKMARK_SIMPLE_FILL).on_select(move |s: &mut S| toggle_bookmark(acc(s), ch, id))));
     let own = m.author.id == me;
     if !m.embeds.is_empty() && (own || perms.contains(P::MANAGE_MESSAGES)) && crate::look::with(|l| l.media_suppress_embeds) {
         let hidden = m.flags.contains(MessageFlags::SUPPRESS_EMBEDS);
@@ -856,7 +854,9 @@ pub fn forward<S: 'static>(store: &Store, st: &ShellState, ch: Snowflake, msg: S
             r
         })
         .collect();
-    let preview = store.messages(ch).iter().find(|m| m.id == msg).map(|m| {
+    let source = store.messages(ch).iter().find(|m| m.id == msg);
+    let sensitive = source.is_some_and(|m| crate::compose::contains_token(&m.content));
+    let preview = source.map(|m| {
         col().w_full().max_h(160.0).clip_rounded(6.0).py(8.0).radius(6.0).fill(p.background_secondary).border(1.0, over(p.background_header_secondary, p.background_secondary)).inert().child(crate::shell::preview(store, st, m, format!("fwd-m{msg}"), p, acc))
     });
     let mut items = vec![field(st, acc, "q", "", "", "Search", p), col().w_full().h(240.0).scroll(ScrollSpec { stick_bottom: false }).child(col().w_full().gap(2.0).children(rows))];
@@ -871,14 +871,18 @@ pub fn forward<S: 'static>(store: &Store, st: &ShellState, ch: Snowflake, msg: S
             return;
         }
         let comment = sh.form.value("comment", "").trim().to_string();
-        for (i, dest) in sel.iter().enumerate() {
-            let last = i + 1 == sel.len() && comment.is_empty();
-            let b = json!({ "message_reference": { "type": 1, "channel_id": ch, "message_id": msg } });
-            sh.social(Method::POST, format!("/channels/{dest}/messages"), Some(b), if last { Done::Close } else { Done::Nothing });
-            if !comment.is_empty() {
-                sh.social(Method::POST, format!("/channels/{dest}/messages"), Some(json!({ "content": comment })), if i + 1 == sel.len() { Done::Close } else { Done::Nothing });
+        let warn = sensitive || crate::compose::contains_token(&comment);
+        let send = move |sh: &mut ShellState| {
+            for (i, dest) in sel.iter().enumerate() {
+                let last = i + 1 == sel.len() && comment.is_empty();
+                let b = json!({ "message_reference": { "type": 1, "channel_id": ch, "message_id": msg } });
+                sh.social(Method::POST, format!("/channels/{dest}/messages"), Some(b), if last { Done::Close } else { Done::Nothing });
+                if !comment.is_empty() {
+                    sh.social(Method::POST, format!("/channels/{dest}/messages"), Some(json!({ "content": comment })), if i + 1 == sel.len() { Done::Close } else { Done::Nothing });
+                }
             }
-        }
+        };
+        if warn { sh.social.token_warning = Some(Box::new(send)); } else { send(sh); }
     };
     let action = crate::i18n::tf("Send ({selectedCount}/{selectionLimit})", &[("selectedCount", &(sel.len()).to_string()), ("selectionLimit", &FORWARD_MAX.to_string())]);
     Dialog::new(t("Forward message"), close(acc)).body(body(items)).footer(footer(st, &action, false, "forward-send", acc, go, p)).el(p)

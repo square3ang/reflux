@@ -783,6 +783,11 @@ fn on_gateway(s: &mut State, ev: GatewayEvent) {
             s.app.store.apply(&d, now_ms());
             crate::shell::pins::on_dispatch(&mut s.app.shell, &d, || chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
             match &d {
+                reflux_model::DispatchEvent::Unknown { t, d } if t.starts_with("MESSAGE_POLL_") => {
+                    if let (Some(ch), Some(id)) = (d["channel_id"].as_str().and_then(|s| s.parse().ok()), d["message_id"].as_str().and_then(|s| s.parse().ok())) {
+                        chat::refresh_poll(s, ch, id);
+                    }
+                }
                 reflux_model::DispatchEvent::VoiceServerUpdate(v) => voice::on_server_update(s, v),
                 reflux_model::DispatchEvent::VoiceStateUpdate(v) => voice::on_state(s, v),
                 reflux_model::DispatchEvent::VoiceSignal(v) => voice::on_signal(s, v),
@@ -922,7 +927,7 @@ fn voice_intent(i: &crate::shell::Intent) -> bool {
 pub fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
     s.app.shell.now_ms = now_ms();
     // `--font-sans` / `--font-mono` overrides in the theme CSS.
-    let fam = theme::custom::families(&s.app.saved.desktop.look.theme_css());
+    let fam = theme::custom::families(&s.app.saved.desktop.look.theme_css(), s.app.saved.desktop.look.system_font);
     if s.app.fonts.as_ref() != Some(&fam) {
         tx.set_font_families(&fam.0, &fam.1);
         s.app.fonts = Some(fam);
@@ -961,7 +966,7 @@ pub fn poll(s: &mut State, tx: &mut rune::Tx) -> bool {
             Intent::Nick { guild, channel, nick } => commands::nick(s, guild, channel, nick),
             Intent::MsgCommand { from, user, message } => commands::msg(s, from, user, message),
             Intent::CustomerPortal => commands::customer_portal(s),
-            i @ (Intent::LoadNewer { .. } | Intent::JumpTo { .. } | Intent::JumpToPresent(_) | Intent::LoadPins { .. } | Intent::Search(_)) => chat::run(s, i),
+            i @ (Intent::Vote { .. } | Intent::LoadNewer { .. } | Intent::JumpTo { .. } | Intent::JumpToPresent(_) | Intent::LoadPins { .. } | Intent::Search(_)) => chat::run(s, i),
             Intent::LoadOlder { channel } => act(s, Action::LoadOlder(channel)),
             Intent::PatchSettings(v) => crate::settings::patch(s, v),
             Intent::OpenLink(url) => crate::desktop::open_link(s, &url),

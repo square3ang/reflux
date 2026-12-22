@@ -183,7 +183,7 @@ pub fn profile_row<S: 'static>(st: &ShellState, owner: &str, badges: &[Value], l
                 sh.open_settings(Some("plutonium"));
             });
         } else if let Some(href) = b["href"].as_str().filter(|h| !h.is_empty()).map(str::to_string) {
-            face = face.cursor(rune::Cursor::Pointer).role("link").on_press_tx(move |s: &mut S, tx| super::links::open(acc(s), &href, tx));
+            face = face.cursor(rune::Cursor::Pointer).role("link").on_press(move |s: &mut S, tx: &mut rune::Tx| super::links::open(acc(s), &href, tx));
         }
         items.push(tip(format!("{owner}-badge-{i}"), profile_tip(st, b, p), XL, face, acc));
     }
@@ -263,7 +263,7 @@ pub fn list_modal<S: 'static>(st: &ShellState, p: &Palette, acc: ShellAccess<S>)
         }
         let r = row().w_full().items_start().gap(12.0).padding(8.0).radius(6.0).child(art).child(words);
         match it.href.clone() {
-            Some(href) => r.hover(p.background_modifier_hover).cursor(rune::Cursor::Pointer).role("link").on_press_tx(move |s: &mut S, tx| super::links::open(acc(s), &href, tx)),
+            Some(href) => r.hover(p.background_modifier_hover).cursor(rune::Cursor::Pointer).role("link").on_press(move |s: &mut S, tx: &mut rune::Tx| super::links::open(acc(s), &href, tx)),
             None => r,
         }
     }));

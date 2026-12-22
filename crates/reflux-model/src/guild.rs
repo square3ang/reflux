@@ -44,6 +44,8 @@ model! {
         pub message_history_cutoff: Option<Timestamp>,
         /// Only from List current user guilds.
         pub permissions: Option<Permissions>,
+        #[serde(deserialize_with = "crate::null_default")]
+        pub self_assignable_role_sections: Vec<RoleSection>,
         pub roles: Vec<Role>,
         pub emojis: Vec<Emoji>,
         pub stickers: Vec<Sticker>,
@@ -55,6 +57,15 @@ model! {
         pub threads_active: bool,
         pub visiting: bool,
     }
+
+    pub struct RoleSection {
+        pub id: Snowflake,
+        pub content: String,
+        pub roles: Vec<AssignableRole>,
+        pub max_roles: Option<usize>,
+        pub required_role_ids: Vec<Snowflake>,
+    }
+    pub struct AssignableRole { pub id: Snowflake, pub description: String }
 
     /// Partial guild object (invites).
     pub struct PartialGuild {
@@ -128,6 +139,7 @@ model! {
         pub communication_disabled_until: Option<Timestamp>,
         pub profile_flags: MemberProfileFlags,
         pub mention_flags: Option<MentionPreference>,
+        pub mention_reply_flags: Option<MentionPreference>,
         /// Only on member list items (`GUILD_MEMBER_LIST_UPDATE`).
         #[serde(skip_serializing_if = "Option::is_none")]
         pub presence: Option<Box<Presence>>,

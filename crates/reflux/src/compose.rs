@@ -526,6 +526,58 @@ fn finish(st: &mut ShellState) -> bool {
     true
 }
 
+/// Fluxer's AuthTokenPatterns, scanning whole ASCII words to enforce the token boundaries.
+pub(crate) fn contains_token(text: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !word(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && word(bytes[i]) { i += 1; }
+        let part = &bytes[start..i];
+        if part.len() == 40 && part.starts_with(b"flx_") && part[4..].iter().all(u8::is_ascii_alphanumeric) {
+            return true;
+        }
+        if part.len() != 43 || matches!(bytes.get(i), Some(b'+' | b'/' | b'='))
+            || (bytes.get(i) == Some(&b'.') && bytes.get(i + 1).is_some_and(|&b| word(b))) {
+            continue;
+        }
+        let before = &bytes[..start];
+        if let Some(prefix) = before.strip_suffix(b".") {
+            let n = prefix.iter().rev().take_while(|b| b.is_ascii_digit()).count();
+            if (15..=20).contains(&n) && prefix[prefix.len()-n] != b'0'
+                && !prefix[..prefix.len()-n].last().is_some_and(|&b| word(b) || b".+/".contains(&b)) {
+                return true;
+            }
+        } else if !matches!(before.last(), Some(b'+' | b'/')) {
+            let upper = part.iter().filter(|b| b.is_ascii_uppercase()).count();
+            let lower = part.iter().filter(|b| b.is_ascii_lowercase()).count();
+            let other = part.len() - upper - lower;
+            let pairs = part.windows(2).filter(|w| w[0].is_ascii_uppercase() && !w[1].is_ascii_lowercase()).count();
+            if upper >= 5 && lower >= 3 && (other >= 3 || (other >= 2 && pairs >= 2) || pairs >= 4) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn token_boundaries() {
+    let session = format!("flx_{}", "a".repeat(36));
+    let oauth = format!("ABCdef12_GH{}", "z".repeat(32));
+    assert!(contains_token(&format!("`{session}`")));
+    assert!(contains_token(&format!("123456789012345.{}", "x".repeat(43))));
+    assert!(contains_token(&oauth));
+    for safe in [format!("x{session}"), format!("{session}-"), format!("/{oauth}"), format!("{oauth}="), "a".repeat(43)] {
+        assert!(!contains_token(&safe));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

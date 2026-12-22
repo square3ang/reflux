@@ -29,7 +29,7 @@ const RETRY_CAP_MS: u64 = 30_000;
 /// Like the reference client: a second challenge after a solved one is solved once more.
 const MAX_CAPTCHA_SOLVES: u32 = 2;
 /// Sent by the official client on same-origin requests; the server gates threads on them.
-const FEATURES: &str = "view_channel_members_permission,channel_threads";
+const FEATURES: &str = "view_channel_members_permission,channel_threads,polls";
 const CAPABILITIES: &str = "guild_visits";
 
 /// Which page of `GET /channels/{id}/messages`.

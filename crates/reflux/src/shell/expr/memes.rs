@@ -147,7 +147,7 @@ pub fn tool<S: 'static>(glyph: &'static rune::Icon, label: &str, size: f32, kind
         Tool::Active => b.fill(p.surface_interactive_selected_bg),
         Tool::Danger => b.hover(crate::ui::mix(p.status_danger, p.surface_interactive_hover_bg, 6.0)),
     }
-    .on_press_tx(f)
+    .on_press(f)
 }
 
 /// `.mediaHoverAction`: the toolbar 8px in from the top-right corner, shown while the

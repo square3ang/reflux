@@ -148,6 +148,7 @@ pub struct SavedPlacement {
     pub full_screen: bool,
     pub restore: Option<((i32, i32), (u32, u32))>,
     pub display: Option<((i32, i32), (u32, u32))>,
+    pub work_area: Option<((i32, i32), (u32, u32))>,
 }
 
 impl SavedPlacement {
@@ -171,6 +172,7 @@ impl From<rune::WindowPlacement> for SavedPlacement {
             full_screen: p.full_screen,
             restore: p.restore,
             display: p.display,
+            work_area: p.work_area,
         }
     }
 }
@@ -187,6 +189,7 @@ impl From<SavedPlacement> for rune::WindowPlacement {
             full_screen: p.full_screen,
             restore: p.restore,
             display: p.display,
+            work_area: p.work_area,
         }
     }
 }
@@ -311,6 +314,7 @@ mod tests {
     #[test]
     fn saved_placement_roundtrip_and_validation() {
         let rune_pl = rune::WindowPlacement {
+            work_area: Some(((0, 0), (1920, 1040))),
             position: (-500, 120),
             content_position: (-500, 152),
             content_size: (1280, 800),

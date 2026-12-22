@@ -138,6 +138,7 @@ struct InlineEmoji {
 /// One paragraph being built: text plus non-overlapping spans.
 #[derive(Default)]
 struct Run {
+    prefix: Option<(El, f32)>,
     text: String,
     spans: Vec<Span>,
     strikes: Vec<(usize, usize)>,
@@ -209,8 +210,15 @@ impl Run {
             }
             t = f(t);
         }
-        let subs = self.emoji.iter().map(|e| (e.range.clone(), e.copy.clone())).chain(self.edited.clone().map(|r| (r, String::new()))).collect();
+        let prefix = self.prefix.map(|(child, width)| {
+            let slot = InlineBox::new(width, dim::MESSAGE_LINE_HEIGHT).align(InlineAlign::TextCenter);
+            (child, slot)
+        });
+        let subs = prefix.as_ref().map(|_| (0..PLACEHOLDER.len(), String::new())).into_iter().chain(self.emoji.iter().map(|e| (e.range.clone(), e.copy.clone()))).chain(self.edited.clone().map(|r| (r, String::new()))).collect();
         let (mut t, key) = md.text(t, subs);
+        if let Some((child, slot)) = prefix {
+            t = t.text_indent(-dim::MESSAGE_COMPACT_TEXT_INDENT_FROM_USERNAME).inline(0, slot, child);
+        }
         let side = self.jumbo.unwrap_or(1.5 * size);
         let slot = emoji_slot(size, side, self.jumbo.is_some());
         for (i, e) in self.emoji.into_iter().enumerate() {
@@ -255,13 +263,27 @@ pub fn render(content: &str, md: &Md) -> El {
 /// own after a trailing block or jumbo emoji.
 pub fn render_edited(content: &str, md: &Md, edited: Option<&str>) -> El {
     let nodes = reflux_markdown::parse(content, &Options { flags: presets::STANDARD, emoji: super::emoji::context(content) });
-    match jumbo(&nodes, md) {
-        Some(j) => match edited {
+    paragraphs(&nodes, md, edited, Run::default())
+}
+
+pub(super) fn compact(content: &str, md: &Md, prefix: El, width: f32, edited: Option<&str>) -> El {
+    let nodes = reflux_markdown::parse(content, &Options { flags: presets::STANDARD, emoji: super::emoji::context(content) });
+    let run = Run { prefix: Some((prefix, width)), text: PLACEHOLDER.into(), ..Run::default() };
+    col().w_full().pl(dim::MESSAGE_COMPACT_TEXT_INDENT_FROM_USERNAME).child(paragraphs(&nodes, md, edited, run))
+}
+
+fn paragraphs(nodes: &[Node], md: &Md, edited: Option<&str>, mut run: Run) -> El {
+    if is_jumbo(nodes) {
+        let (size, lh) = body_size();
+        run.jumbo = Some(3.0 * size);
+        for node in nodes { inline(node, Style::default(), &mut run, md); }
+        let j = run.el(size, lh, 400.0, md.p.text_chat, md);
+        return match edited {
             Some(label) => col().w_full().children(j).children(edited_run(Run::default(), label, md)),
             None => j.unwrap_or_else(col),
-        },
-        None => blocks(&nodes, md, md.p.text_chat, edited),
+        };
     }
+    blocks_with_run(nodes, md, md.p.text_chat, edited, run)
 }
 
 /// `.editedLabel`: a space, then the label at `--message-edited-label-font-size` in
@@ -306,24 +328,16 @@ fn emoji_text(kind: &EmojiKind) -> String {
 
 /// `shouldRenderAsJumboEmojis` (only emoji, at most 30): the paragraph with 48px
 /// (`--emoji-size-jumbo-emoji`, 3em of the body text) emoji, selectable and copied like inline ones.
-fn jumbo(nodes: &[Node], md: &Md) -> Option<Option<El>> {
+fn is_jumbo(nodes: &[Node]) -> bool {
     let mut count = 0;
     for n in nodes {
         match n {
             Node::Emoji { .. } => count += 1,
             Node::Text { content } if content.trim().is_empty() => {}
-            _ => return None,
+            _ => return false,
         }
     }
-    if count == 0 || count > 30 {
-        return None;
-    }
-    let (size, lh) = body_size();
-    let mut run = Run { jumbo: Some(3.0 * size), ..Run::default() };
-    for n in nodes {
-        inline(n, Style::default(), &mut run, md);
-    }
-    Some(run.el(size, lh, 400.0, md.p.text_chat, md))
+    (1..=30).contains(&count)
 }
 
 /// A one-line inline rendering (reply previews): block syntax flattened, emoji at 1.25em inline.
@@ -357,9 +371,12 @@ fn body_size() -> (f32, f32) {
 }
 
 fn blocks(nodes: &[Node], md: &Md, color: Color, edited: Option<&str>) -> El {
+    blocks_with_run(nodes, md, color, edited, Run::default())
+}
+
+fn blocks_with_run(nodes: &[Node], md: &Md, color: Color, edited: Option<&str>, mut run: Run) -> El {
     let (size, lh) = body_size();
     let mut out = col().w_full();
-    let mut run = Run::default();
     let n = nodes.len();
     for (i, node) in nodes.iter().enumerate() {
         if !is_block(node) {
@@ -610,6 +627,13 @@ mod tests {
             assert!((w - plain - side).abs() < 0.5, "{size}: inline box added {}", w - plain);
             assert!(h >= lh.max(side) - 0.5, "{size}/{lh}: line {h} tall");
         }
+    }
+
+    #[test]
+    fn compact_prefix_does_not_leak_into_copied_text() {
+        let drawn = format!("{PLACEHOLDER}hello");
+        let map = CopyMap::from([("msg".into(), (Snowflake(1), vec![(0..PLACEHOLDER.len(), String::new())]))]);
+        assert_eq!(copy_selection([(Some("msg"), 0..drawn.len(), drawn.as_str())], &map, &HashSet::new()), "hello");
     }
 
     #[test]

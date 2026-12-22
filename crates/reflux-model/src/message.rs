@@ -40,6 +40,7 @@ model! {
         pub stickers: Vec<StickerItem>,
         #[serde(deserialize_with = "crate::null_default")]
         pub reactions: Vec<Reaction>,
+        pub poll: Option<Box<Poll>>,
         pub message_reference: Option<MessageReference>,
         #[serde(deserialize_with = "crate::null_default")]
         pub message_snapshots: Vec<MessageSnapshot>,
@@ -376,4 +377,58 @@ mod tests {
         let body = CreateMessage { content: Some("hi".into()), ..Default::default() };
         assert_eq!(serde_json::to_string(&body).unwrap(), r#"{"content":"hi"}"#);
     }
+}
+
+model! {
+    pub struct Poll {
+        pub question: PollMedia,
+        pub answers: Vec<PollAnswer>,
+        pub expiry: Timestamp,
+        pub allow_multiselect: bool,
+        pub anonymous_voting: bool,
+        pub moderators_see_votes: bool,
+        pub results_visibility: u8,
+        pub results: Option<PollResults>,
+    }
+    pub struct PollMedia { pub text: String }
+    pub struct PollAnswer { pub answer_id: u32, pub poll_media: PollMedia }
+    pub struct PollResults {
+        pub is_finalized: bool,
+        pub total_votes: u32,
+        pub answer_counts: Option<Vec<PollCount>>,
+        pub me_answer_ids: Vec<u32>,
+    }
+    pub struct PollCount { pub id: u32, pub count: u32, pub me_voted: bool }
+}
+
+impl Poll {
+    pub fn selected(&self) -> Vec<u32> {
+        let Some(r) = &self.results else { return Vec::new() };
+        match &r.answer_counts {
+            Some(counts) => counts.iter().filter(|c| c.me_voted).map(|c| c.id).collect(),
+            None => r.me_answer_ids.clone(),
+        }
+    }
+
+    pub fn toggle(&self, answer: u32) -> Vec<u32> {
+        let mut ids = self.selected();
+        if ids.contains(&answer) {
+            ids.retain(|&id| id != answer);
+        } else {
+            if !self.allow_multiselect { ids.clear(); }
+            ids.push(answer);
+        }
+        ids
+    }
+}
+
+#[test]
+fn vote_with_hidden_or_visible_counts() {
+    let mut poll: Poll = serde_json::from_str(r#"{"results":{"me_answer_ids":[1]}}"#).unwrap();
+    assert!(poll.toggle(1).is_empty());
+    assert_eq!(poll.toggle(2), [2]);
+    poll.allow_multiselect = true;
+    assert_eq!(poll.toggle(2), [1,2]);
+    poll.results = Some(serde_json::from_str(r#"{"answer_counts":[{"id":2,"me_voted":true},{"id":3}]}"#).unwrap());
+    assert_eq!(poll.toggle(1), [2,1]);
 }

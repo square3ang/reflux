@@ -16,6 +16,75 @@ use crate::ui::{Button, Input, Modal as Dialog};
 /// `MAX_FAVORITE_MEME_TAGS`.
 const MAX_TAGS: usize = 10;
 
+const FAVORITES: &str = "/users/@me/favorites";
+
+pub fn open_favorites(st: &mut ShellState, channel: Snowflake, pane: bool) {
+    st.open_social(Modal::Favorites { channel, pane });
+    st.social(Method::GET, FAVORITES, None, Done::Form("favorites".into()));
+}
+
+fn link(input: &str) -> Option<String> {
+    let url = url::Url::parse(input.trim()).ok()?;
+    (matches!(url.scheme(), "http" | "https") && url.username().is_empty() && url.password().is_none()).then(|| url.into())
+}
+
+/// The current API sends a favorite as a link. Insert it into the draft for review.
+pub fn favorites<S: 'static>(st: &ShellState, channel: Snowflake, pane: bool, p: &Palette, acc: ShellAccess<S>) -> El {
+    let page = st.form.data.get("favorites");
+    let mut rows = col().w_full().gap(8.0);
+    let query = st.form.value("filter", "").to_lowercase();
+    for item in page.and_then(|v| v["items"].as_array()).into_iter().flatten() {
+        let Some(id) = item["id"].as_str().and_then(|v| v.parse::<Snowflake>().ok()) else { continue };
+        let Some(url) = item["url"].as_str().and_then(link) else { continue };
+        let name = item["name"].as_str().unwrap_or(&url);
+        if !name.to_lowercase().contains(&query) && !url.to_lowercase().contains(&query) { continue; }
+        let label = col().grow(1.0).min_w(0.0)
+            .child(text(name.to_owned()).font(font(14.0, 600.0)).color(p.text_primary).truncate())
+            .child(text(url.clone()).font(font(12.0, 400.0)).color(p.text_secondary).truncate());
+        let insert = move |s: &mut S| {
+            let sh = acc(s);
+            let draft = if pane && matches!(sh.threads.panel, Some(crate::shell::threads::Panel::Thread(id)) if id == channel) {
+                &mut sh.threads.composer
+            } else if !pane && sh.channel == Some(channel) {
+                &mut sh.composer
+            } else { return };
+            draft.insert(&url);
+            draft.focused = true;
+            sh.dialog = None;
+        };
+        let remove = move |s: &mut S| acc(s).social(Method::DELETE, format!("{FAVORITES}/{id}"), None, Done::Reload("favorites".into(), FAVORITES.into()));
+        rows = rows.child(row().key(format!("favorite-{id}")).w_full().center_y().gap(6.0).child(label)
+            .child(Button::new(t("Insert")).size(crate::ui::ButtonSize::Small).on_press(insert).el(p))
+            .child(Button::new(t("Remove")).size(crate::ui::ButtonSize::Small).variant(crate::ui::ButtonVariant::Secondary).disabled(st.form.busy).on_press(remove).el(p)));
+    }
+    if let Some(cursor) = page.and_then(|v| v["next_cursor"].as_str()).and_then(|v| v.parse::<Snowflake>().ok()) {
+        rows = rows.child(Button::new(t("Next page")).disabled(st.form.busy).on_press(move |s: &mut S| {
+            acc(s).social(Method::GET, format!("{FAVORITES}?cursor={cursor}"), None, Done::Form("favorites".into()));
+        }).el(p));
+    }
+    let add = move |s: &mut S| {
+        let sh = acc(s);
+        let Some(url) = link(&sh.form.value("url", "")) else {
+            sh.form.error = Some(t("Enter an HTTP or HTTPS link.").into());
+            return;
+        };
+        sh.social(Method::POST, FAVORITES, Some(json!({"source":{"type":"url","url":url},"kind":"link"})), Done::Reload("favorites".into(), FAVORITES.into()));
+    };
+    let body = col().w_full().gap(10.0)
+        .child(super::field(st, acc, "filter", "", "", t("Filter this page"), p))
+        .child(col().w_full().max_h(260.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(rows))
+        .child(super::field(st, acc, "url", "", t("Add link"), "https://", p))
+        .children(super::error(st, p));
+    Dialog::new(t("Favorites"), super::close(acc)).body(body).footer(super::footer(st, t("Add link"), false, "favorite-add", acc, add, p)).el(p)
+}
+
+#[test]
+fn favorites_only_insert_web_links_without_credentials() {
+    assert_eq!(link(" https://example.org ").as_deref(), Some("https://example.org/"));
+    assert!(link("file:///etc/hosts").is_none());
+    assert!(link("https://name:pass@example.org").is_none());
+}
+
 /// `deriveDefaultNameFromAttachment`: the title, else the file name without its extension and
 /// with `-`/`_` as spaces, else the kind.
 pub fn default_name(a: &Attachment) -> String {

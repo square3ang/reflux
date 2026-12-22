@@ -204,10 +204,25 @@ pub fn fonts(css: &str) -> [Option<String>; 2] {
 }
 
 /// The families Rune draws with: an override first, falling back to Fluxer's bundled fonts.
-pub fn families(css: &str) -> (String, String) {
+pub fn families(css: &str, system: bool) -> (String, String) {
     let [sans, mono] = fonts(css);
     let with = |o: Option<String>, base: &str| o.map_or(base.to_string(), |o| format!("{o}, {base}"));
-    (with(sans, &super::sans_family()), with(mono, super::FAMILIES.1))
+    let mut base = super::sans_family();
+    if system {
+        #[cfg(windows)]
+        let family = "Segoe UI";
+        #[cfg(target_os = "macos")]
+        let family = "System Font";
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let family = {
+            static SANS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            SANS.get_or_init(|| std::process::Command::new("fc-match").args(["-f", "%{family[0]}", "sans-serif"]).output().ok()
+                .filter(|out| out.status.success()).and_then(|out| String::from_utf8(out.stdout).ok())
+                .filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "DejaVu Sans".into()))
+        };
+        base = format!("{family}, {base}");
+    }
+    (with(sans, &base), with(mono, super::FAMILIES.1))
 }
 
 fn strip_comments(css: &str) -> String {
@@ -350,7 +365,7 @@ mod tests {
 
     #[test]
     fn overrides_and_saturation_apply() {
-        assert_eq!(families(":root { --font-sans: Inter; --font-mono: 'Fira Code' }"), (format!("Inter, {}", crate::theme::sans_family()), "'Fira Code', Fluxer Mono".into()));
+        assert_eq!(families(":root { --font-sans: Inter; --font-mono: 'Fira Code' }", false), (format!("Inter, {}", crate::theme::sans_family()), "'Fira Code', Fluxer Mono".into()));
         assert_eq!(overrides(":root { --font-sans: Inter }").1, 0, "fonts aren't ignored");
         let p = effective("dark", true, 1.0, ":root { --text-link: #ff0000 }");
         assert!(close(p.text_link, crate::ui::rgb(255, 0, 0)));

@@ -164,6 +164,7 @@ pub fn appearance<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: 
     let mut messages = col()
         .w_full()
         .gap(16.0)
+        .child(switch(st, p, acc, t("Use system font"), None, |l| l.system_font, |l, v| l.system_font = v))
         .child(combo_row(t("Chat font size"), font_size, p))
         .child(combo_row(t("Space between message groups"), spacing, p))
         .child(radio(p, &modes, if compact { "compact" } else { "cozy" }, move |s: &mut S, v| {
@@ -362,11 +363,13 @@ pub fn notifications<S: 'static>(store: &Store, st: &ShellState, p: &Palette, ac
     let badge = switch(st, p, acc, t("Enable unread message badge"), None, |l| l.unread_badge, |l, v| l.unread_badge = v);
     let notes = col().w_full().gap(16.0).child(desktop_tabs::notifications_switch(st, p, acc)).child(badge);
 
-    let current = store.me.as_ref().and_then(|u| u.base.mention_flags).map_or(0, |m| m.0);
+    let current = store.me.as_ref().and_then(|u| u.base.mention_reply_flags.or(u.base.mention_flags)).map_or(0, |m| m.0);
     let mention = [
         ("0", t("No preference"), Some(t("Respect the sender's intent, with no warning when they toggle the @mention"))),
         ("1", t("Prefer @mention"), Some(t("Default replies to @mention you, and warn the sender if they disable it"))),
         ("2", t("Prefer no @mention"), Some(t("Default replies to omit the @mention, and warn the sender if they enable it"))),
+        ("5", t("Prefer @mention without warning"), None),
+        ("6", t("Prefer no @mention without warning"), None),
     ];
     let mention = radio(p, &mention, &current.to_string(), move |s: &mut S, v| {
         let flags: u8 = v.parse().unwrap_or(0);
@@ -556,7 +559,7 @@ fn sound_row<S: 'static>(snd: Sound, look: &Prefs, all_off: bool, p: &Palette, a
             })
         }));
     }
-    r = r.child(icon_btn(&crate::icons::UPLOAD_SIMPLE_BOLD, tf("Upload custom sound for {label}", &[("label", label)])).key("upload").on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    r = r.child(icon_btn(&crate::icons::UPLOAD_SIMPLE_BOLD, tf("Upload custom sound for {label}", &[("label", label)])).key("upload").on_press(move |_: &mut S, tx: &mut Tx| {
         let options = rune::FileDialogOptions { title: t("Custom sounds").into(), ..Default::default() }.filter(t("Audio"), &["mp3", "ogg", "wav", "flac"]);
         tx.open_file(options, move |s: &mut S, r, _| {
             let Ok(Some(src)) = r else { return };

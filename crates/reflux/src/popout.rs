@@ -66,7 +66,8 @@ pub fn stream_ended() {
 /// Opens a pop-out window for `key` (`open_window`, as `PopoutWindowManager` opens one per key).
 fn spawn(key: &str, size: (f32, f32)) -> Slot {
     let spec = AppSpec { fonts: crate::theme::FONTS, families: crate::theme::FAMILIES, min_size: Some((160.0, 90.0)), ..AppSpec::new("Fluxer", size, Popout::default, view) };
-    let options = WindowOptions { min_size: Some((160.0, 90.0)), ..Default::default() };
+    let mut options = WindowOptions::default();
+    options.min_size = Some((160.0, 90.0));
     // Closing it from the title bar forgets it.
     let papp = rune::App::new(spec).on_close(|p: &mut Popout, _| forget(&p.key));
     let app = papp.handle();

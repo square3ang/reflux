@@ -179,7 +179,7 @@ impl Perms {
         }
     }
     fn can_edit(&self, m: &Message) -> bool {
-        m.author.id == self.me && is_user_message(m)
+        m.author.id == self.me && m.poll.is_none() && is_user_message(m)
     }
     /// Only these types can be deleted (`http-api/messages` Delete message).
     fn can_delete(&self, m: &Message) -> bool {
@@ -752,13 +752,17 @@ fn pops<S: 'static>(acc: ShellAccess<S>) -> impl PopupAccess<S> {
     popup_access(move |s: &mut S| &mut acc(s).popups)
 }
 
+fn reply_preference(m: &Message) -> u8 {
+    m.member.as_ref().and_then(|g| g.mention_reply_flags.or(g.mention_flags)).filter(|f| f.0 != 0)
+        .or(m.author.mention_reply_flags).or(m.author.mention_flags).map_or(0, |f| f.0)
+}
+
 fn start_reply(st: &mut ShellState, store_me: Snowflake, m: &Message) {
     // `getDefaultReplyMention`: the author's "Reply mention preference" (their community one
     // first), else on; never for my own messages or outside a community.
-    let member = m.member.as_ref().and_then(|g| g.mention_flags).map_or(0, |f| f.0);
-    let pref = if member != 0 { member } else { m.author.mention_flags.map_or(0, |f| f.0) };
+    let pref = reply_preference(m);
     let in_guild = m.guild_id.or(st.guild).is_some();
-    let mention = m.author.id != store_me && in_guild && pref != 2;
+    let mention = m.author.id != store_me && in_guild && pref & 3 != 2;
     st.reply = Some(ReplyTo { channel: m.channel_id, message: m.id, mention });
     st.editing = None;
     st.composer.focused = true;
@@ -836,26 +840,34 @@ fn action_bar<S: 'static>(m: &Message, c: &Channel, perms: Perms, st: &ShellStat
             });
             bar = bar.child(tip(format!("quick-{name}-{id}"), &format!(":{name}:"), b, layer));
         }
+        bar = bar.child(el().w(1.0).h(20.0).mx(4.0).fill(p.border_color));
     }
     if full {
         if perms.dev {
             let mid = m.id;
-            let b = button(icon(&icons::SNOWFLAKE_FILL, 20.0), false).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(mid.to_string()));
+            let b = button(icon(&icons::SNOWFLAKE_FILL, 20.0), false).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(mid.to_string()));
             bar = bar.child(tip(format!("copy-id-{id}"), t("Copy message ID"), b, layer));
         }
         let link = message_link(st, c, m);
-        let b = button(icon(&icons::LINK_BOLD, 20.0), false).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(link.clone()));
+        let b = button(icon(&icons::LINK_BOLD, 20.0), false).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(link.clone()));
         bar = bar.child(tip(format!("copy-link-{id}"), t("Copy message link"), b, layer));
         let ch = m.channel_id;
         let b = button(icon(&icons::ENVELOPE_OPEN_FILL, 20.0), false).on_press(move |s: &mut S| acc(s).intents.push(Intent::MarkUnread { channel: ch, message: id }));
         bar = bar.child(tip(format!("unread-{id}"), t("Mark as unread"), b, layer));
+        let saved = st.social.saved.contains(&id);
+        let b = button(icon(&icons::BOOKMARK_SIMPLE_FILL, 20.0), saved).on_press(move |s: &mut S| crate::social::toggle_bookmark(acc(s), ch, id));
+        bar = bar.child(tip(format!("bookmark-{id}"), t(if saved { "Remove bookmark" } else { "Bookmark message" }), b, layer));
         if perms.pin && is_user_message(m) {
             let pin = !m.pinned;
             let (label, glyph) = if pin { ("Pin message", &icons::PUSH_PIN_FILL) } else { ("Unpin message", &icons::PUSH_PIN_SLASH_FILL) };
             let b = button(icon(glyph, 20.0), false).on_press(move |s: &mut S| acc(s).intents.push(Intent::Pin { channel: ch, message: id, pin }));
             bar = bar.child(tip(format!("pin-{id}"), t(label), b, layer));
         }
-        if perms.can_edit(m) && perms.send {
+        if let Some(parent) = thread_from {
+            let b = button(icon(&icons::CHATS_FILL, 20.0), false).on_press(move |s: &mut S| super::threads::start_create(acc(s), parent, Some(id)));
+            bar = bar.child(tip(format!("thread-{id}"), t("Create thread"), b, layer));
+        }
+        if perms.send && is_user_message(m) {
             let (m2, me) = (m.clone(), perms.me);
             let b = button(icon(&icons::ARROW_BEND_UP_LEFT_FILL, 20.0), false).on_press(move |s: &mut S| start_reply(acc(s), me, &m2));
             bar = bar.child(tip(format!("reply-full-{id}"), t("Reply"), b, layer));
@@ -878,14 +890,15 @@ fn action_bar<S: 'static>(m: &Message, c: &Channel, perms: Perms, st: &ShellStat
         let m2 = m.clone();
         let b = button(icon(&icons::PENCIL_SIMPLE_FILL, 20.0), false).on_press(move |s: &mut S| start_edit(acc(s), &m2));
         bar = bar.child(tip(format!("edit-{id}"), t("Edit message"), b, layer));
-    } else if perms.send && is_user_message(m) {
+    } else if !full && perms.send && is_user_message(m) {
         let (m2, me) = (m.clone(), perms.me);
         let b = button(icon(&icons::ARROW_BEND_UP_LEFT_FILL, 20.0), false).on_press(move |s: &mut S| start_reply(acc(s), me, &m2));
         bar = bar.child(tip(format!("reply-{id}"), t("Reply"), b, layer));
     }
-    if let Some(parent) = thread_from {
-        let b = button(icon(&icons::CHATS_FILL, 20.0), false).on_press(move |s: &mut S| super::threads::start_create(acc(s), parent, Some(id)));
-        bar = bar.child(tip(format!("thread-{id}"), t("Create thread"), b, layer));
+    if is_user_message(m) {
+        let channel = m.channel_id;
+        let b = button(icon(&icons::ARROW_BEND_UP_RIGHT_FILL, 20.0), false).on_press(move |s: &mut S| acc(s).open_social(crate::social::Modal::Forward { channel, message: id }));
+        bar = bar.child(tip(format!("forward-{id}"), t("Forward"), b, layer));
     }
     if full && perms.can_delete(m) {
         let m2 = m.clone();
@@ -911,6 +924,9 @@ fn message_menu<S: 'static>(store: &Store, menu: &str, m: &Message, c: &Channel,
             }));
     }
     menu = super::expr::message_menu_items(menu, store, m, acc).separator();
+    if m.author.id == perms.me && m.poll.as_ref().is_some_and(|poll| !crate::social::polls::ended(poll, st.now_ms)) {
+        menu = menu.item(MenuItem::new("end-poll", t("End poll")).on_select(move |s: &mut S| acc(s).open_social(crate::social::Modal::EndPoll(ch, id))));
+    }
     if perms.can_edit(m) {
         let m2 = m.clone();
         menu = menu.item(MenuItem::new("edit", t("Edit message")).icon(&icons::PENCIL_SIMPLE_FILL).on_select(move |s: &mut S| start_edit(acc(s), &m2)));
@@ -1262,6 +1278,17 @@ pub(super) fn editor<S: 'static>(edit: &TextEdit, m: &Message, p: &Palette, acc:
 /// Enter or "save": an emptied edit asks to delete the message instead, as in Fluxer; an
 /// unchanged one just closes.
 fn save_edit(st: &mut ShellState, channel: Snowflake, id: Snowflake, original: &str, has_attachments: bool) {
+    if let Some((_, e)) = &st.editing && e.text.trim() != original.trim() && crate::compose::contains_token(&e.text) {
+        let draft = e.text.clone();
+        st.social.token_warning = Some(Box::new(move |st| {
+            if st.editing.as_ref().is_some_and(|(mid, e)| *mid == id && e.text == draft) {
+                st.editing = None;
+                st.composer.focused = true;
+                st.intents.push(Intent::Edit { channel, message: id, content: strip(draft.trim()) });
+            }
+        }));
+        return;
+    }
     let Some((_, e)) = st.editing.take() else { return };
     st.composer.focused = true;
     let content = e.text.trim().to_string();
@@ -1381,7 +1408,7 @@ pub(super) fn reply_preview<S: 'static>(store: &Store, st: &ShellState, m: &Mess
 /// `.container`: invites, stickers, attachments, embeds, reactions; row-gap 4, padding-block 2.
 pub(super) fn accessories<S: 'static>(store: &Store, st: &ShellState, m: &Message, p: &Palette, acc: ShellAccess<S>) -> Option<El> {
     let invites = super::invite_embed::embeds(store, st, m, p, acc);
-    if invites.is_empty() && m.attachments.is_empty() && m.embeds.is_empty() && m.reactions.is_empty() && m.stickers.is_empty() && !st.progress.contains_key(&m.id) {
+    if m.poll.is_none() && invites.is_empty() && m.attachments.is_empty() && m.embeds.is_empty() && m.reactions.is_empty() && m.stickers.is_empty() && !st.progress.contains_key(&m.id) {
         return None;
     }
     let mut c = col().w_full().gap(dim::MESSAGE_CONTAINER_GAP).py(dim::MESSAGE_CONTAINER_PADDING_Y).items_start().children(invites);
@@ -1412,6 +1439,9 @@ pub(super) fn accessories<S: 'static>(store: &Store, st: &ShellState, m: &Messag
     }
     if !m.flags.contains(MessageFlags::SUPPRESS_EMBEDS) && store.settings.render_embeds {
         c = c.children(super::embeds::embeds(store, st, m, p, acc));
+    }
+    if let Some(poll) = &m.poll {
+        c = c.child(crate::social::polls::card(st, m, poll, p, acc));
     }
     if !m.reactions.is_empty() && store.settings.render_reactions {
         let react = store.permissions(m.channel_id).contains(Permissions::ADD_REACTIONS);
@@ -1662,18 +1692,25 @@ pub(super) fn composer<S: 'static>(store: &Store, st: &ShellState, c: &Channel, 
             if send_ok && slot != Slot::Create {
                 in_slot(acc(s), slot, |st| crate::compose::convert(&mut st.composer, &custom));
             }
-            match (slot, mass) {
-            _ if !send_ok => {}
-            // `handleSubmit`: files in the tray need ATTACH_FILES.
-            (Slot::Main | Slot::Pane, _) if !attach_ok && !(if slot == Slot::Pane { &acc(s).threads.uploads } else { &acc(s).uploads }).is_empty() => super::gating::deny_attach(acc(s), false, true),
-            (Slot::Create, _) => super::threads::submit_create(acc(s), &suggested),
-            (Slot::Main, Some((mention, n))) => {
-                let st = acc(s);
-                st.social.mass = Some((cid, mention, n));
-                st.social.pending_send = (limit, slow);
-            }
-            _ => in_slot(acc(s), slot, |st| send(st, cid, limit, slow)),
-            }
+            let suggested = suggested.clone();
+            let submit = move |st: &mut ShellState| match (slot, mass) {
+                _ if !send_ok => {}
+                // `handleSubmit`: files in the tray need ATTACH_FILES.
+                (Slot::Main | Slot::Pane, _) if !attach_ok && !(if slot == Slot::Pane { &st.threads.uploads } else { &st.uploads }).is_empty() => super::gating::deny_attach(st, false, true),
+                (Slot::Create, _) => super::threads::submit_create(st, &suggested),
+                (Slot::Main, Some((mention, n))) => {
+                    st.social.mass = Some((cid, mention, n));
+                    st.social.pending_send = (limit, slow);
+                }
+                _ => in_slot(st, slot, |st| send(st, cid, limit, slow)),
+            };
+            let st = acc(s);
+            let draft = in_slot(st, slot, |st| crate::compose::serialize(&st.composer));
+            if crate::compose::contains_token(&draft) {
+                st.social.token_warning = Some(Box::new(move |st| {
+                    if in_slot(st, slot, |st| crate::compose::serialize(&st.composer)) == draft { submit(st); }
+                }));
+            } else { submit(st); }
         })
     };
     let field_key = match slot {
@@ -1693,6 +1730,7 @@ pub(super) fn composer<S: 'static>(store: &Store, st: &ShellState, c: &Channel, 
         .collect();
     let field = text_input(draft, font(16.0, 400.0).lh(22.0))
         .key(field_key)
+        .label(placeholder.clone())
         .decorations(spelling)
         .pill_colors(p.markup_mention_fill, Some(p.markup_mention_text))
         .pill_icon(crate::compose::pill_icon)
@@ -1975,6 +2013,15 @@ fn reply_bar<S: 'static>(store: &Store, target: &Message, r: ReplyTo, p: &Palett
     let spans = vec![Span::new(b.start, b.end).weight(600.0)];
     let mut controls = row().gap(2.0).center_y().min_h(32.0);
     if target.author.id != store.my_id() {
+        let pref = reply_preference(target);
+        let warning = match (pref, r.mention) {
+            (1, false) => Some(t("This user prefers to be mentioned.")),
+            (2, true) => Some(t("This user prefers not to be mentioned.")),
+            _ => None,
+        };
+        if let Some(warning) = warning {
+            controls = controls.child(text(warning).font(font(12.0, 500.0)).color(p.text_warning).wrap().shrink());
+        }
         let fg = if r.mention { rgb(96, 165, 250) } else { p.text_primary_muted };
         controls = controls.child(
             row()
@@ -2183,6 +2230,29 @@ mod tests {
         assert_eq!(p("https://web.fluxer.app/channels/1/5"), None, "a channel link isn't a message");
         assert_eq!(p("https://example.com/channels/1/5/9"), None);
         assert_eq!(crate::shell::parse_message_link("", "https://x/channels/1/5/9"), None);
+    }
+
+    #[test]
+    fn reply_flags_prefer_the_new_community_value() {
+        let mut m: Message = serde_json::from_str(r#"{"guild_id":"7","author":{"id":"2","mention_flags":1},"member":{"mention_flags":0,"mention_reply_flags":6}}"#).unwrap();
+        let mut st = ShellState::default();
+        start_reply(&mut st, Snowflake(1), &m);
+        assert!(!st.reply.unwrap().mention);
+        m.member = None;
+        start_reply(&mut st, Snowflake(1), &m);
+        assert!(st.reply.unwrap().mention);
+    }
+
+    #[test]
+    fn token_edit_waits_for_confirmation_and_preserves_the_draft() {
+        let mut st = ShellState::default();
+        let draft = format!("flx_{}", "x".repeat(36));
+        st.editing = Some((Snowflake(9), TextEdit::new(&draft)));
+        save_edit(&mut st, Snowflake(5), Snowflake(9), "hi", false);
+        assert!(st.intents.is_empty());
+        assert_eq!(st.editing.as_ref().unwrap().1.text, draft);
+        st.social.token_warning.take().unwrap()(&mut st);
+        assert_eq!(st.intents, [Intent::Edit { channel: Snowflake(5), message: Snowflake(9), content: draft }]);
     }
 
     #[test]

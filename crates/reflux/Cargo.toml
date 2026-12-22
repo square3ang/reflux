@@ -82,7 +82,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 # `#[implement]` (the process-loopback activation handler) names this crate.
 windows-core = "0.62"
 # The toasts' AppUserModelID, name and icon (otherwise they post as PowerShell).
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "a32e89e770f8c8b82bc679b4683426a8fd020544" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "116e2ff005db50b603d49d1e457e259b7394267c" }
 # Toasts with the avatar as the small logo (`appLogoOverride`); notify-rust only does the large
 # inline image. Already in the tree under notify-rust.
 tauri-winrt-notification = "0.8"

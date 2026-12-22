@@ -1168,7 +1168,7 @@ fn media_button<S: 'static>(i: &'static Icon, label: &str, active: bool, disable
         b = b.opacity(0.5);
     } else {
         let hover = if active { mix(p.status_online, Color::TRANSPARENT, 20.0) } else { mix(p.control_button_normal_text, Color::TRANSPARENT, 10.0) };
-        b = b.hover(hover).cursor(rune::Cursor::Pointer).on_press_tx(on);
+        b = b.hover(hover).cursor(rune::Cursor::Pointer).on_press(on);
         if !active {
             // `:hover` border: a ring over the resting one, shown with the hover group.
             b = b.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(dim::RADIUS_MD).border(1.0, p.background_modifier_selected).group_opacity(0.0, 1.0));

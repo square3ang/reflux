@@ -2,9 +2,6 @@
 //! `Message.module.css`): every message is one line led by `[time]`, then (optionally a 16px avatar)
 //! the author's name and a colon, then the text; attachments, embeds and reactions sit under it at
 //! `--message-compact-text-start`.
-// shortcut: the text wraps under its own start, not 32px under the name
-// (`--message-compact-text-indent-from-username` with a negative text-indent); Rune lays the name
-// and the markdown body out as separate boxes.
 
 use reflux_model::Message;
 use reflux_store::Store;
@@ -46,7 +43,11 @@ pub(super) fn message<S: 'static>(store: &Store, st: &ShellState, m: &Message, m
     // `UnknownMessage` (compact): the name prefix without an avatar, the warning, no accessories.
     let unknown = super::devtools::unknown(store, st, m);
     let mut prefix = row().items_center().shrink().min_w(0.0);
+    let name = author_name(store, m);
+    let mut width = rune::text::advance(&name, font(16.0, 500.0)).ceil()
+        + rune::text::advance(":", font(16.0, 400.0)).ceil() + dim::MESSAGE_COMPACT_USERNAME_GAP;
     if crate::look::with(|l| l.compact_avatars) && !unknown {
+        width += dim::MESSAGE_AVATAR_SIZE_COMPACT + dim::MESSAGE_COMPACT_GAP;
         prefix = prefix.child(
             super::avatar_anim(store, st, author, dim::MESSAGE_AVATAR_SIZE_COMPACT, None, p.background_secondary_lighter, st.hovered_msg() == Some(mid), p)
                 .key(format!("avatar-{mid}"))
@@ -57,7 +58,7 @@ pub(super) fn message<S: 'static>(store: &Store, st: &ShellState, m: &Message, m
     }
     prefix = prefix
         .child(
-            text(author_name(store, m))
+            text(name)
                 .font(font(16.0, 500.0).lh(dim::MESSAGE_LINE_HEIGHT))
                 .color(author_color(store, m, p))
                 .truncate()
@@ -70,17 +71,14 @@ pub(super) fn message<S: 'static>(store: &Store, st: &ShellState, m: &Message, m
         .child(text(":").font(font(16.0, 400.0).lh(dim::MESSAGE_LINE_HEIGHT)).color(p.text_primary).key("colon"))
         .child(el().w(dim::MESSAGE_COMPACT_USERNAME_GAP).key("gap"));
 
-    let mut body = col().grow(1.0).min_w(0.0);
-    if unknown {
-        body = body.child(super::devtools::unknown_warning(p));
+    let body = if unknown {
+        row().child(prefix).child(super::devtools::unknown_warning(p))
     } else if let Some((_, edit)) = st.editing.as_ref().filter(|e| e.0 == m.id) {
-        body = body.child(editor(edit, m, p, acc).key("editor"));
-    } else if !m.content.is_empty() {
-        body = body.child(markdown::render(&m.content, md).key("content"));
-    }
-    if !unknown && m.edited_timestamp.is_some() && st.editing.as_ref().is_none_or(|e| e.0 != m.id) {
-        body = body.child(text(crate::i18n::t("(edited)")).font(font(dim::MESSAGE_EDITED_LABEL_FONT_SIZE, 400.0).lh(16.0)).color(p.message_timestamp_color));
-    }
+        row().child(prefix).child(col().grow(1.0).min_w(0.0).child(editor(edit, m, p, acc).key("editor")))
+    } else {
+        let edited = m.edited_timestamp.as_ref().map(|_| crate::i18n::t("(edited)"));
+        markdown::compact(&m.content, md, prefix, width, edited).key("content")
+    };
 
     // The timestamp is 11px in the 22px line; its baseline sits ~2px lower than its box centre to
     // line up with the 16px text (`align-items: baseline`).
@@ -93,8 +91,7 @@ pub(super) fn message<S: 'static>(store: &Store, st: &ShellState, m: &Message, m
             .child(el().w(pad))
             .child(stamp)
             .child(el().w(dim::MESSAGE_COMPACT_GAP))
-            .child(prefix)
-            .child(body),
+            .child(body.grow(1.0).min_w(0.0)),
     );
     if let Some(a) = accessories(store, st, m, p, acc).filter(|_| !unknown) {
         // `.messageCompact > .container`: at the text start (timestamp + gap + indent).

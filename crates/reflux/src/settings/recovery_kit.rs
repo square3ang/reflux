@@ -3,7 +3,6 @@
 //! replace confirmation and the kit itself (key, Download PDF via [`super::recovery_pdf`], Print,
 //! Copy, include backup codes, "stored it" check). Status is `form.data["recovery_kit"]`
 //! (`GET /users/@me/recovery-kit`); a new kit is `form.data["m.kit"]`.
-// shortcut: Print opens the PDF in the system viewer (Rune can't print).
 
 use reflux_store::Store;
 use reqwest::Method;
@@ -164,22 +163,30 @@ pub(crate) fn kit<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: 
             });
         }
     };
-    let print = move |s: &mut S, tx: &mut Tx| {
-        let path = std::env::temp_dir().join(&pdf_name);
-        match std::fs::write(&path, super::recovery_pdf::build(&sheet)) {
-            Ok(()) => {
-                let _ = tx.open_url(&format!("file://{}", path.display()));
+    // Some print backends submit raw PDFs to the default printer without a dialog.
+    if st.form.data.contains_key("m.rk_print") {
+        let cancel = move |s: &mut S| { acc(s).form.data.remove("m.rk_print"); };
+        let print = move |s: &mut S| {
+            cancel(s);
+            match rune::print_pdf(super::recovery_pdf::build(&sheet), rune::PrintOptions::new()) {
+                Ok(rune::PrintOutcome::Submitted | rune::PrintOutcome::Cancelled) => {}
+                _ => crate::desktop::toast(&mut acc(s).desktop, t("Couldn't print the recovery kit. Download the PDF instead."), false),
             }
-            Err(_) => crate::desktop::toast(&mut acc(s).desktop, t("Couldn't create the PDF. Try again or print the kit instead."), false),
-        }
-    };
+        };
+        return Modal::new(t("Print recovery kit?"), cancel)
+            .body(text(t("Your recovery key may print immediately on the default printer. Make sure the printer is private.")).font(font(14.0, 400.0)).color(p.text_primary).wrap())
+            .footer(row().gap(8.0)
+                .child(Button::new(t("Cancel")).variant(ButtonVariant::Secondary).on_press(cancel).el(p))
+                .child(Button::new(t("Print")).key("rk-print-confirm").on_press(print).el(p))).el(p);
+    }
+    let print = move |s: &mut S| { acc(s).form.data.insert("m.rk_print".into(), json!(true)); };
     let copy_key = key.clone();
     let buttons = col()
         .w_full()
         .gap(8.0)
-        .child(Button::<S>::new(t("Download PDF")).size(ButtonSize::Small).icon(&icons::DOWNLOAD_SIMPLE_FILL).key("rk-download").el(p).on_press_tx(download))
-        .child(Button::<S>::new(t("Print")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).key("rk-print").el(p).on_press_tx(print))
-        .child(Button::<S>::new(t("Copy")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).key("rk-copy").el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(copy_key.clone())));
+        .child(Button::<S>::new(t("Download PDF")).size(ButtonSize::Small).icon(&icons::DOWNLOAD_SIMPLE_FILL).key("rk-download").el(p).on_press(download))
+        .child(Button::<S>::new(t("Print")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).key("rk-print").el(p).on_press(print))
+        .child(Button::<S>::new(t("Copy")).variant(ButtonVariant::Secondary).size(ButtonSize::Small).key("rk-copy").el(p).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(copy_key.clone())));
     let mut checks = col().w_full().gap(12.0);
     if mfa {
         checks = checks.child(Checkbox::new(include).label(t("Include my two-factor backup codes in the PDF and printout")).on_toggle(move |s: &mut S| {

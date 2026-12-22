@@ -16,19 +16,15 @@ Rules:
 
 | Workaround | Why | Where | Remove when |
 |---|---|---|---|
-| Dragging a voice participant onto a channel is the row's own `on_drag`, which asks `Tx::element_at` for the `ch-{id}` row under the pointer | Rune's drops carry only files | `shell/voice_list.rs` (`draggable`) | Rune gains internal drop targets |
 | Advanced hides seven direct controls instead of faking them: video seek thumbnails, middle-click autoscroll, stay interactive unfocused, pre-upload attachments, connection volume controls, native title bar and source maps | Rune's wheel/pointer input has no opt-out toggle for autoscroll or focus guard; the inline player has no cross-platform frame-at-time snapshot API; uploads only start at send (`Intent::SendMessage`); the per-user volume menu lives in `shell/call.rs` (platform-audio work); Rune always uses the system titlebar; a Rust build has no JS source maps | `settings/advanced.rs` (`UNAVAILABLE`), `shell/chat.rs`, `shell/attachments.rs` | the Rune/platform pieces above exist |
 | Advanced's "Enable text selection" gates message bodies; IDs, keys and logs stay selectable | Reflux's chrome text isn't marked selectable, so the setting changes nothing yet | `shell/markdown.rs`, `shell/chat.rs` | chrome text opts into selection |
 | Sequential file send is shown on and disabled: one message carries every attachment | Reflux has no per-file message sequence to reorder; the pick order is already the send order | `settings/advanced.rs` | file messages are sent one by one |
-| "Pause my screen share preview in the background" and "Hide my stream preview thumbnail" are kept for parity; only the PiP switch is enforced | the preview thumbnail is drawn in `shell/call.rs`, which the platform-audio work owns; the `look` flags are ready for that view | `settings/advanced.rs`, `shell/call.rs` | the platform-audio work reads the two flags |
-| Compact layout: text wraps under its own start, not 32px under the name | Rune lays the name and the markdown body out as separate boxes | `shell/compact.rs` | inline block flow uniting prefix and markdown body |
 | Search tokens are coloured spans: both halves round all corners and padding doesn't widen the text (1px border uses `span_rings`) | `El::span_boxes` is ignored on `text_input` fields | `shell/search.rs` | `El::span_boxes` works on `text_input` |
 | Quick CSS applies only `:root` colour/font variables | Rune has no CSS engine | `settings/look_tabs.rs`, `quick_css.rs` | never (by design) |
 | Spellcheck uses our own Fluxer Hunspell dictionary loader (`spellbook`) instead of OS text services | Fluxer's language settings, CDN dictionaries, auto-detect and mention/emoji/code skipping are Fluxer-specific | `desktop/spell.rs` | — |
-| Inline video/audio and gifv on Windows/Linux don't use Rune's `Player`: our `VideoPlayer` (GStreamer `playbin` on Linux, Media Foundation `IMFSourceReader` on Windows) draws RGBA frames into a `Pixels` with our own control bar | `Player` has no Linux backend; its Windows one plays sound at 1× only (voice messages play at 1.5×/2×) and sends no request headers | `gst.rs`, `mf.rs`, `shell/{clip,gifv}.rs` | `Player` gains a Linux backend, and sound at other rates on Windows |
+| Inline video/audio retains the existing GStreamer and Media Foundation controls. GIFV uses Rune on all desktop platforms. | Windows Rune audio still requires 1× playback; voice messages use 1.5×/2×. | `gst.rs`, `mf.rs`, `shell/clip.rs` | Rune supports variable-speed Windows audio and the shared controls cover seek, volume and errors. |
 | No minimize-to-tray — **WONTFIX** (user decision); Wayland saves size only | no minimize event; Wayland hides window positions (`App::on_placement` / `window_placement` handle X11, Windows, macOS) | `desktop/window.rs` | — |
 | Scrollbars keep rune-kit's 2pt edge gap (Fluxer's regular bar: 4 in); track inset is 0 (`track_inset(0.0)`) and the minimum thumb is Fluxer's | `ScrollBarStyle::webkit_parts` moves the gap but also shortens the thumb at both ends | `ui/misc.rs` | a side-only gap knob |
-| Recovery kit "Print" opens the PDF in the system viewer | Rune can't print | `settings/recovery_kit.rs` | a print API |
 | Pinned-messages popout resizes from the left, bottom, and bottom-left edges only | the anchored top/right edges would need re-placement | `shell/pins.rs` | anchored-edge re-placement |
 
 ## Platform
@@ -49,7 +45,7 @@ Rules:
 | App-audio capture on Linux: `pw-dump` to find the node + `pipewiresrc`; appsink with `sync=false` (with sync it dropped ~70% of the audio) | no PipeWire API in libwebrtc | `gst.rs`, `reflux-voice` | — |
 | Recovery kit PDF: text outside Windows-1252 (CJK, Cyrillic…) is written in English | the PDF uses the built-in Helvetica; Fluxer rasterises the page | `settings/recovery_pdf.rs` | embed a font |
 | Animated WebP avatars/banners crop to their first frame | the `image` crate has no animated WebP encoder | `settings/crop.rs` | an encoder |
-| Camera and inline video on Linux go through GStreamer (`gst` feature, default) | libwebrtc's capture isn't exposed by the Rust SDK; Rune has no Linux player | `gst.rs` | — |
+| Camera and inline video on Linux go through GStreamer (`gst` feature, default) | libwebrtc's capture isn't exposed by the Rust SDK; the playback controls share the existing Linux backend | `gst.rs` | — |
 | Camera capture is ours per OS behind one `camera::{available, cameras, CameraCapture}` interface: GStreamer on Linux, Media Foundation `IMFSourceReader` over the device source (native mode picked by `camera::pick::mode`, RGB32 through the reader's video processor) on Windows, `AVCaptureSession` + `AVCaptureVideoDataOutput` (BGRA, session preset by height) on macOS; all pace frames to the fps setting with `camera::pick::Pacer` instead of asking the device for the rate | libwebrtc's own capture modules aren't exposed by the LiveKit Rust SDK; asking GStreamer/PipeWire for a rate the camera lacks fails to negotiate (15 fps on a 10/20/30/60 fps device) | `camera/`, `gst.rs` | the SDK exposes libwebrtc's `VideoCaptureModule` |
 | Windows playback pump: one decode thread per clip reads the source reader synchronously and paces samples against a wall clock (pause/seek/rate move the clock); sound goes to rodio (`Player` per clip, rebuilt on seek, ~0.5 s queued ahead, rate = rodio speed so the pitch shifts), frames RGB32 → RGBA | Media Foundation's own renderers (EVR/SAR, Media Engine) draw into a window, not into Rune's `Pixels`; rodio is already the app's sound output | `mf.rs` | Rune `Player` on Windows |
 | Media Foundation readers open/close one at a time and an `E_UNEXPECTED` open is retried | under wine concurrent opens deadlocked and an open right after a close failed; not seen on Windows (untested there) | `mf.rs` | a real Windows run shows it's not needed |
@@ -121,7 +117,6 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 
 | Workaround | Why | Where | Remove when |
 |---|---|---|---|
-| `[patch.crates-io]` swaps in Rune's vendored `wgpu-hal`, `naga`, `winit`, `sctk-adwaita`, `parley_engine`, `accesskit_windows`, `accesskit_atspi_common` and `accesskit_macos` (from the Rune git repo at the pinned rev) | Rune patches them and asks apps to do the same: a dependency's `[patch]` doesn't reach the workspace that builds it | `Cargo.toml` | — (bump the eight revs with `rune`) |
 | Shared `CARGO_TARGET_DIR` across worktrees; stale cross-worktree errors fixed by `touch`ing the crate's `lib.rs`/`main.rs` | disk is tight; libwebrtc builds are huge | HANDOFF.md | more disk |
 | `scripts/fast-build.sh` (`--no-default-features --features gst`) builds a stub `reflux-voice` instead of LiveKit/libwebrtc; voice calls, screen share and camera are unavailable there | libwebrtc is by far the slowest dependency and UI work doesn't need it | `crates/reflux-voice/src/{lib,stub}.rs`, `crates/reflux/Cargo.toml`, `scripts/fast-build.sh` | libwebrtc builds fast enough to stop splitting |
 | NVENC needs the gitignored `.cuda` symlink before the first build | webrtc-sys looks for CUDA headers there | HANDOFF.md | — |
@@ -168,7 +163,6 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/settings/look_tabs.rs:748` sizes, spacing and other non-colour, non-font variables can't be overridden
 - `crates/reflux/src/settings/mod.rs:713` the list appears at once; Fluxer unfolds it over 0.25 s (a grid-rows transition).
 - `crates/reflux/src/settings/premium.rs:4` no in-app Plutonium page, checkout, plan changes or gift code redeem form (the web
-- `crates/reflux/src/settings/recovery_kit.rs:6` Print opens the PDF in the system viewer (Rune can't print).
 - `crates/reflux/src/settings/recovery_pdf.rs:4` text outside Windows-1252 (CJK, Cyrillic…) is written in English instead of being
 - `crates/reflux/src/settings/voice_tabs.rs:340` pressing records in place ("Press a key…") instead of opening Fluxer's recorder
 - `crates/reflux/src/settings/voice_tabs.rs:379` Fluxer's system-wide keybind hint and setup alert live in Reflux's Desktop tab
@@ -187,7 +181,6 @@ The staff/developer-mode header menu (`DeveloperToolsContextMenu`) is ported. Ov
 - `crates/reflux/src/shell/call.rs:3520` the shell has no WebRTC stats handle; values stay dashes until the engine
 - `crates/reflux/src/shell/call.rs:3547` no "Copy stats JSON" or "Screen share privacy" (Reflux has neither).
 - `crates/reflux/src/shell/call.rs:3605` no "Pop out user", "Disable video locally" or "Change friend nickname" (no
-- `crates/reflux/src/shell/compact.rs:5` the text wraps under its own start, not 32px under the name
 - `crates/reflux/src/shell/devtools.rs:634` a failure is a toast, not Fluxer's "Failed to update premium perk state." modal; add the modal if staff want it.
 - `crates/reflux/src/shell/devtools.rs:942` no pending label ("Forgetting authorized IPs...") and failures are toasts, not error modals; track the request if staff need them.
 - `crates/reflux/src/shell/markdown.rs:62` Reflux's chrome text isn't selectable, so the setting changes nothing yet.

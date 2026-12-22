@@ -98,7 +98,7 @@ pub fn menu<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: ShellA
                 acc(s).popups.sub = None;
             }
         })
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        .on_press(move |s: &mut S, tx: &mut Tx| {
             acc(s).popups.close();
             tx.copy(me.to_string());
         });

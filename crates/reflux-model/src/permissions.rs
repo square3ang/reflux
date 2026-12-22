@@ -45,10 +45,12 @@ bitflags::bitflags! {
         const SEND_MESSAGES_IN_THREADS = 1 << 38;
         const MODERATE_MEMBERS = 1 << 40;
         const CREATE_EXPRESSIONS = 1 << 43;
+        const SEND_POLLS = 1 << 49;
         const PIN_MESSAGES = 1 << 51;
         const BYPASS_SLOWMODE = 1 << 52;
         const UPDATE_RTC_REGION = 1 << 53;
         const VIEW_CHANNEL_MEMBERS = 1 << 54;
+        const SEE_VOTES_ON_ANONYMOUS_POLLS = 1 << 56;
     }
 }
 

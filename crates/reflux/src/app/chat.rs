@@ -37,6 +37,21 @@ pub(super) fn run(s: &mut State, i: Intent) {
         })
     };
     match i {
+        Intent::Vote { channel, message, answers } => {
+            spawn(async move {
+                let path = format!("/channels/{channel}/polls/{message}/answers/@me");
+                let result = inst.rest.request::<serde_json::Value, _>(reqwest::Method::PUT, &path, Some(&json!({"answer_ids":answers}))).await;
+                update(move |s| {
+                    if s.app.generation != generation { return; }
+                    if let Err(e) = result {
+                        s.app.shell.social.voting.remove(&message);
+                        s.app.shell.notice = Some((crate::i18n::t("Your vote didn't go through.").into(), crate::guild::describe(&e)));
+                    } else {
+                        refresh_poll(s, channel, message);
+                    }
+                });
+            });
+        }
         Intent::LoadNewer { channel } => {
             if let Some(newest) = s.app.store.messages(channel).last().map(|m| m.id) {
                 page(channel, MessagePage::After(newest), |s, c, p| s.app.store.append_messages(c, p, PAGE as usize));
@@ -323,4 +338,38 @@ fn voice_meta(mut a: serde_json::Value, u: &Upload) -> serde_json::Value {
         a["waveform"] = json!(waveform);
     }
     a
+}
+
+// Gateway votes can omit identities, answer IDs and private counts. Coalesce bursts and
+// read the server's view for this account, without replacing unrelated message edits.
+pub(super) fn refresh_poll(s: &mut State, channel: Snowflake, message: Snowflake) {
+    let Some(inst) = s.app.instance.clone() else { return };
+    if !s.app.store.messages(channel).iter().any(|m| m.id == message && m.poll.is_some()) {
+        s.app.shell.social.voting.remove(&message);
+        return;
+    }
+    let pending = &mut s.app.shell.social.refreshing_polls;
+    if let Some(dirty) = pending.get_mut(&message) {
+        *dirty = true;
+        return;
+    }
+    pending.insert(message, false);
+    let generation = s.app.generation;
+    spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let result = inst.rest.get::<Message>(&format!("/channels/{channel}/messages/{message}")).await;
+        update(move |s| {
+            if s.app.generation != generation { return; }
+            let dirty = s.app.shell.social.refreshing_polls.remove(&message).unwrap_or(false);
+            if let Ok(updated) = &result && updated.id == message && updated.channel_id == channel && updated.poll.is_some()
+                && let Some(m) = s.app.store.messages.get_mut(&channel).and_then(|w| w.messages.iter_mut().find(|m| m.id == message)) {
+                m.poll = updated.poll.clone();
+            }
+            if dirty {
+                refresh_poll(s, channel, message);
+            } else if s.app.shell.social.voting.remove(&message) && let Err(e) = result {
+                s.app.shell.notice = Some((crate::i18n::t("Couldn't refresh poll results.").into(), crate::guild::describe(&e)));
+            }
+        });
+    });
 }

@@ -12,6 +12,7 @@ pub mod demo;
 mod discovery;
 mod dm;
 mod inbox;
+pub(crate) mod polls;
 pub(crate) mod moderation;
 mod saved_media;
 mod tabs;
@@ -33,14 +34,19 @@ use crate::i18n::t;
 pub use channel::{bell_button, blocked_bar, blocked_runs, mass_mention, mute_entry, welcome};
 pub use discovery::{discovery_page, gift_code, invite_code, open as open_discovery, open_invite, preview_nagbar};
 pub use dm::{group_items, open_create_dm};
-pub use saved_media::{open_add as open_add_meme, open_edit as open_edit_meme};
-pub use inbox::{INBOX, INBOX_ICON, inbox_button, message_items, toggle as toggle_inbox};
+pub use saved_media::{open_favorites, open_add as open_add_meme, open_edit as open_edit_meme};
+pub use inbox::{INBOX, INBOX_ICON, inbox_button, message_items, toggle_bookmark, toggle as toggle_inbox};
 pub use moderation::{member_items, open_report};
 pub use tabs::{channel_tab, guild_tab, load_channel_tab, load_guild_tab, pause_invites};
+
+pub type PendingSend = Box<dyn FnOnce(&mut ShellState)>;
 
 /// Fluxer's inbox and page-level state that outlives a dialog.
 #[derive(Default)]
 pub struct Social {
+    pub voting: HashSet<Snowflake>,
+    pub refreshing_polls: HashMap<Snowflake, bool>,
+    pub token_warning: Option<PendingSend>,
     /// Lists fetched for views that aren't dialogs (mentions, bookmarks, discovery results).
     pub data: HashMap<String, Value>,
     /// The inbox popout is open, and its tab: 0 unread, 1 bookmarks, 2 mentions.
@@ -98,6 +104,10 @@ pub enum Modal {
     AddToGroup(Snowflake),
     FriendNickname(Snowflake),
     GroupNickname { channel: Snowflake, user: Snowflake },
+    Favorites { channel: Snowflake, pane: bool },
+    Poll(Snowflake),
+    EndPoll(Snowflake, Snowflake),
+    ChooseRoles(Snowflake),
     Forward { channel: Snowflake, message: Snowflake },
     Publish { channel: Snowflake, message: Snowflake },
     Follow(Snowflake),
@@ -304,6 +314,10 @@ pub fn layer<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: Shell
             Modal::EditGroup(c) => dm::edit_group(store, st, c, p, acc),
             Modal::FriendNickname(u) => dm::friend_nickname(store, st, u, p, acc),
             Modal::GroupNickname { channel, user } => dm::group_nickname(store, st, channel, user, p, acc),
+            Modal::ChooseRoles(g) => choose_roles(store, st, g, p, acc),
+            Modal::EndPoll(ch, id) => polls::end(st, ch, id, p, acc),
+            Modal::Favorites { channel, pane } => saved_media::favorites(st, channel, pane, p, acc),
+            Modal::Poll(ch) => polls::create(st, ch, p, acc),
             Modal::Forward { channel, message } => inbox::forward(store, st, channel, message, p, acc),
             Modal::Publish { channel, message } => inbox::publish(store, st, channel, message, p, acc),
             Modal::Follow(c) => inbox::follow(store, st, c, p, acc, layer),
@@ -319,6 +333,51 @@ pub fn layer<S: 'static>(store: &Store, st: &ShellState, p: &Palette, acc: Shell
         // Under any select list it opened.
         layer.insert(start, modal);
     }
+    if st.social.token_warning.is_some() {
+        let cancel = move |s: &mut S| acc(s).social.token_warning = None;
+        layer.push(crate::ui::Modal::new(t("Send a Fluxer token?"), cancel)
+            .body(desc(t("This message looks like it contains a secret token. Anyone who sees it could access your account or bot."), p))
+            .footer(row().gap(8.0)
+                .child(Button::new(t("Cancel")).key("token-cancel").on_press(cancel).el(p))
+                .child(Button::new(t("Send anyway")).variant(ButtonVariant::Danger).key("token-send").on_press(move |s: &mut S| {
+                    let sh = acc(s);
+                    if let Some(send) = sh.social.token_warning.take() { send(sh); }
+                }).el(p))).el(p));
+    }
+}
+
+pub fn has_role_picker(store: &Store, g: Snowflake) -> bool {
+    store.guilds.get(&g).and_then(|gs| gs.info.as_ref()).is_some_and(|info| {
+        !info.self_assignable_role_sections.is_empty() && info.features.iter().any(|f| f == "SELF_ASSIGNABLE_ROLES_ENABLED")
+    }) && store.member(g, store.my_id()).is_some()
+}
+
+fn choose_roles<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, p: &Palette, acc: ShellAccess<S>) -> El {
+    let mut items = Vec::new();
+    if has_role_picker(store, g) && let Some(me) = store.member(g, store.my_id()) {
+        let gs = &store.guilds[&g];
+        for section in gs.info.iter().flat_map(|i| &i.self_assignable_role_sections) {
+            let allowed = section.required_role_ids.is_empty() || section.required_role_ids.iter().any(|id| me.roles.contains(id));
+            let count = section.roles.iter().filter(|r| me.roles.contains(&r.id)).count();
+            if !section.content.is_empty() { items.push(desc(section.content.clone(), p)); }
+            if !allowed { items.push(desc(t("You need another role to change these roles."), p)); }
+            if let Some(max) = section.max_roles { items.push(desc(format!("{count} / {max}"), p)); }
+            for entry in &section.roles {
+                let id = entry.id;
+                let Some(role) = gs.roles.iter().find(|r| r.id == id && r.id != g) else { continue };
+                let on = me.roles.contains(&id);
+                let full = section.max_roles.is_some_and(|max| max != 1 && count >= max && !on);
+                let mut choice = crate::ui::Checkbox::new(on).label(role.name.clone()).disabled(!allowed || full || st.form.busy);
+                if section.max_roles == Some(1) { choice = choice.round(); }
+                items.push(choice.on_toggle(move |s: &mut S| {
+                    acc(s).social(if on { Method::DELETE } else { Method::PUT }, format!("/guilds/{g}/members/@me/roles/{id}"), None, Done::Nothing);
+                }).el(p).key(format!("role-{}-{id}", section.id)));
+                if !entry.description.is_empty() { items.push(desc(entry.description.clone(), p)); }
+            }
+        }
+    }
+    items.extend(error(st, p));
+    crate::ui::Modal::new(t("Choose roles"), close(acc)).body(col().w_full().max_h(400.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(body(items))).el(p)
 }
 
 // ---- Shared bits ---------------------------------------------------------------------------
@@ -424,6 +483,20 @@ pub fn expire_mutes(store: &mut Store, now_iso: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn role_picker_needs_an_enabled_community_and_sections() {
+        let mut demo = crate::shell::demo::Demo::new();
+        let g = demo.shell.guild.unwrap();
+        let store = &mut demo.store;
+        let info = store.guilds.get_mut(&g).unwrap().info.as_mut().unwrap();
+        info.self_assignable_role_sections = serde_json::from_value(json!([{
+            "id":"4", "roles":[{"id":"5","description":"News"}], "required_role_ids":[], "max_roles":1
+        }])).unwrap();
+        assert!(!has_role_picker(store, g));
+        store.guilds.get_mut(&g).unwrap().info.as_mut().unwrap().features.push("SELF_ASSIGNABLE_ROLES_ENABLED".into());
+        assert!(has_role_picker(store, g));
+    }
 
     #[test]
     fn explore_pages_append_once() {

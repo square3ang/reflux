@@ -736,7 +736,7 @@ fn sub_items<S: 'static>(sections: &[String], active: usize, p: &Palette, c: &Co
             .motion(rune::Spring::NONE)
             .checked(on)
             .label(title.clone())
-            .on_press_tx(move |_: &mut S, tx: &mut rune::Tx| tabs::spy::scroll_to(&jump, tx));
+            .on_press(move |_: &mut S, tx: &mut rune::Tx| tabs::spy::scroll_to(&jump, tx));
         list = list.child(if on {
             item.fill(c.selected).child(label.color(p.text_primary))
         } else {

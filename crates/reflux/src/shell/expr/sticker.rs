@@ -98,7 +98,7 @@ fn cell<S: 'static>(cx: &CellCx, item: &Item, g: Grid, selected: bool, acc: Shel
         .role("button")
         .label(item.names())
         .child(image(&cx.media, *id, g.cell - 16.0))
-        .on_press_tx(move |s: &mut S, tx| {
+        .on_press(move |s: &mut S, tx: &mut rune::Tx| {
             let m = tx.mods();
             let st = acc(s);
             if m.alt { st.expr.toggle_favorite(&it.key()) } else { pick(st, &it, m.shift, tx) }

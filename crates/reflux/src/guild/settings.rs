@@ -259,7 +259,7 @@ pub(super) fn image_field<S: 'static>(st: &ShellState, label: &str, key: &'stati
         (None, Load::Ready(px)) => el().size(w, h).radius(radius).pixels_fit(&px, rune::SurfaceFit::Fill),
         _ => row().size(w, h).center().radius(radius).fill(p.background_tertiary).border(1.0, over(p.background_modifier_accent, p.background_tertiary)).child(icon(&icons::IMAGE_FILL, 28.0).color(p.text_tertiary)),
     };
-    let mut buttons = row().gap(8.0).child(Button::<S>::new(format!("Change {}", label.to_lowercase())).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press_tx(crate::settings::crop::pick(acc, key, crate::settings::crop::Asset::for_key(key))));
+    let mut buttons = row().gap(8.0).child(Button::<S>::new(format!("Change {}", label.to_lowercase())).variant(ButtonVariant::Secondary).size(ButtonSize::Small).el(p).on_press(crate::settings::crop::pick(acc, key, crate::settings::crop::Asset::for_key(key))));
     if has {
         buttons = buttons.child(
             Button::new(format!("Remove {}", label.to_lowercase()))
@@ -637,7 +637,7 @@ fn emoji<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, p: &Palette, 
     let list: Vec<&Emoji> = store.guilds.get(&g).map(|gs| gs.emojis.iter().collect()).unwrap_or_default();
     let manage = store.guild_permissions(g).contains(P::MANAGE_EXPRESSIONS);
     let me = store.my_id();
-    let upload = Button::<S>::new(t("Upload emoji")).size(ButtonSize::Small).key("upload-emoji").el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    let upload = Button::<S>::new(t("Upload emoji")).size(ButtonSize::Small).key("upload-emoji").el(p).on_press(move |_: &mut S, tx: &mut Tx| {
         crate::file_picker::open_files(tx, "Upload emoji", Some((t("Images"), &["png", "jpg", "jpeg", "gif", "webp", "avif"])), acc, move |sh, r| match r {
             Ok(paths) if !paths.is_empty() => super::expr_upload::upload_emojis(sh, g, &paths),
             Ok(_) => {}

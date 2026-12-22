@@ -37,20 +37,25 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
       # The CJK/Arabic/Hebrew/Devanagari/Thai faces are gitignored; build them from Fluxer's.
-      # shortcut: cached by the script's hash, so a Fluxer font update needs a script change (or cache delete) to land.
       - id: fonts
         uses: actions/cache@v4
         with:
           path: script-fonts
-          key: script-fonts-${{ hashFiles('scripts/fonts-extract.py') }}
+          key: script-fonts-${{ hashFiles('scripts/fonts-extract.py', '.github/workflows/release.yml') }}
+      - uses: actions/checkout@v4
+        if: steps.fonts.outputs.cache-hit != 'true'
+        with:
+          repository: fluxerapp/fluxer
+          ref: 4790ae7d3ccbea70ed6540dba2c9865f55cc6f13
+          path: fluxer
+          sparse-checkout: fluxer_common/js/fluxer-fonts/files
+          persist-credentials: false
       - name: Script fonts
         if: steps.fonts.outputs.cache-hit != 'true'
         run: |
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/fluxerapp/fluxer /tmp/fluxer
-          git -C /tmp/fluxer sparse-checkout set packages/fonts/files
           pip install -q fonttools brotli
           mkdir -p script-fonts
-          python3 scripts/fonts-extract.py /tmp/fluxer/packages/fonts/files script-fonts
+          python3 scripts/fonts-extract.py fluxer/fluxer_common/js/fluxer-fonts/files script-fonts
       - uses: actions/upload-artifact@v4
         with:
           name: script-fonts

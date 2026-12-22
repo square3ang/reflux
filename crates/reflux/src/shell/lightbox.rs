@@ -133,7 +133,7 @@ fn control<S: 'static>(glyph: &'static Icon, label: &str, enabled: bool, f: impl
     if !enabled {
         return b.opacity(0.38).disabled(true);
     }
-    b.hover(rgba(255, 255, 255, 0.14)).cursor(rune::Cursor::Pointer).on_press_tx(f)
+    b.hover(rgba(255, 255, 255, 0.14)).cursor(rune::Cursor::Pointer).on_press(f)
 }
 
 /// `.floatingNavButton`: 48×48 frosted pill at the window's side.

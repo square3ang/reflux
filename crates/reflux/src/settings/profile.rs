@@ -238,7 +238,7 @@ pub(super) fn tab<S: 'static>(store: &Store, st: &ShellState, ui: &SettingsUi, p
             Button::<S>::new(if title == "avatar" { t("Change avatar") } else { t("Change banner") })
                 .size(ButtonSize::Small)
                 .el(p)
-                .on_press_tx(super::crop::pick(acc, key, asset)),
+                .on_press(super::crop::pick(acc, key, asset)),
         );
         if shown {
             buttons = buttons.child(

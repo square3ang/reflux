@@ -36,7 +36,7 @@ pub fn frames(pixels: &Pixels) -> impl FnMut(u32, u32, Vec<u8>) + Send + 'static
 pub fn start(st: &mut ShellState, key: String, url: String, audio: bool) {
     if !native() {
         let clip = if audio { Player::audio(url) } else { Player::url(url) };
-        // Rune's player has mute but no volume.
+        clip.set_volume(st.prefs.media_volume);
         clip.set_muted(st.prefs.media_muted);
         return super::attachments::play(st, key, clip);
     }
@@ -80,6 +80,7 @@ pub fn set_volume<S: 'static>(acc: ShellAccess<S>, key: &str, s: &mut S, volume:
     let prefs = Box::new(st.prefs.clone());
     st.intents.push(super::Intent::Prefs(prefs));
     if let Some((_, c)) = st.media_ui.playing.as_ref().filter(|(k, _)| k == key) {
+        c.set_volume(st.prefs.media_volume);
         c.set_muted(muted);
     }
     with(acc, key, s, |c| {

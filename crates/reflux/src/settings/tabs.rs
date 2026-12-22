@@ -211,7 +211,7 @@ pub(crate) fn link_button(href: String, page: bool, p: &Palette) -> El {
         .label(label.to_string())
         .cursor(rune::Cursor::Pointer)
         .hover_group()
-        .on_press_tx(move |_: &mut crate::State, tx: &mut rune::Tx| {
+        .on_press(move |_: &mut crate::State, tx: &mut rune::Tx| {
             tx.copy(press.clone());
             *COPIED.lock().unwrap() = Some((press.clone(), Instant::now()));
             tx.wake_after(Duration::from_secs(2));

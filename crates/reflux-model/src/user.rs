@@ -22,6 +22,7 @@ model! {
         pub system: bool,
         pub flags: UserFlags,
         pub mention_flags: Option<MentionPreference>,
+        pub mention_reply_flags: Option<MentionPreference>,
     }
 
     /// The current account as its owner sees it (user object, private representation).

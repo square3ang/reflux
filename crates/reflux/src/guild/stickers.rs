@@ -70,7 +70,7 @@ pub(super) fn view<S: 'static>(store: &Store, st: &ShellState, g: Snowflake, p: 
     let list: Vec<&Sticker> = all.into_iter().filter(|x| sticker_search_matches(&x.name, &q)).collect();
     let manage = store.guild_permissions(g).contains(P::MANAGE_EXPRESSIONS);
     let me = store.my_id();
-    let upload = Button::<S>::new(t("Upload sticker")).size(ButtonSize::Small).key("upload-sticker").el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    let upload = Button::<S>::new(t("Upload sticker")).size(ButtonSize::Small).key("upload-sticker").el(p).on_press(move |_: &mut S, tx: &mut Tx| {
         let options = rune::FileDialogOptions { title: "Upload sticker".into(), ..Default::default() }.filter(t("Images"), &["png", "jpg", "jpeg", "gif", "webp", "avif"]);
         tx.open_file(options, move |s: &mut S, r, _| {
             let sh = acc(s);

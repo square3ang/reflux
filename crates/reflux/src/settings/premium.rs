@@ -167,7 +167,7 @@ pub fn gifts<S: 'static>(st: &ShellState, p: &Palette, acc: ShellAccess<S>) -> E
         } else {
             let url = format!("{base}/{code}");
             let shown = url.clone();
-            let copy = Button::<S>::new(t("Copy")).size(ButtonSize::Compact).key(format!("gift-copy-{code}")).el(p).on_press_tx(move |_: &mut S, tx: &mut Tx| tx.copy(url.clone()));
+            let copy = Button::<S>::new(t("Copy")).size(ButtonSize::Compact).key(format!("gift-copy-{code}")).el(p).on_press(move |_: &mut S, tx: &mut Tx| tx.copy(url.clone()));
             c.child(
                 row()
                     .w_full()

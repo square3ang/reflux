@@ -876,7 +876,7 @@ pub fn video_player<S: 'static>(clip: &Player, key: &str, url: &str, size: (f32,
             .cursor(rune::Cursor::Pointer)
             .child(icon(&icons::ARROW_SQUARE_OUT_FILL, 16.0).color(Color::WHITE))
             .child(text(crate::i18n::t("Open in browser")).font(font(13.0, 600.0).lh(16.0)).color(Color::WHITE))
-            .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+            .on_press(move |_: &mut S, tx: &mut Tx| {
                 let _ = tx.open_url(&url);
             });
         return frame.child(
@@ -1052,7 +1052,7 @@ fn download_button<S: 'static>(a: &Attachment, size: f32, p: &Palette, acc: Shel
                 .role("button")
                 .label(t("Download"))
                 .child(icon(&icons::DOWNLOAD_SIMPLE_BOLD, 20.0).color(p.text_on_brand_primary))
-                .on_press_tx(move |_: &mut S, tx: &mut Tx| save_as(acc, url.clone(), name.clone(), tx))
+                .on_press(move |_: &mut S, tx: &mut Tx| save_as(acc, url.clone(), name.clone(), tx))
         }
     }
 }
